@@ -107,13 +107,44 @@ def test_stitch_api_key_is_sent_as_google_api_key_header() -> None:
             mcp,
             namespace="stitch",
             url="https://stitch.googleapis.com/mcp",
+            bearer_token="retained-bearer-secret",
             stitch_api_key="stitch-secret",
         )
         provider = mcp.add_provider.call_args.args[0]
         provider.client_factory()
         transport = proxy_client.call_args.args[0]
+        # Stitch uses its API-key auth mode; a retained generic Bearer token
+        # must not be sent to Google alongside it.
         assert transport.headers == {"X-Goog-Api-Key": "stitch-secret"}
         assert proxy_client.call_args.kwargs == {"forward_incoming_headers": False}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.com/mcp",
+        "https://stitch.googleapis.com.evil.example/mcp",
+        "http://stitch.googleapis.com/mcp",
+    ],
+)
+def test_stitch_api_key_is_not_sent_to_another_endpoint(url: str) -> None:
+    mcp = Mock()
+
+    with patch(
+        "ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient"
+    ) as proxy_client:
+        register_remote_mcp_upstream(
+            mcp,
+            namespace="remote",
+            url=url,
+            bearer_token="existing-bearer",
+            stitch_api_key="stitch-secret",
+        )
+        provider = mcp.add_provider.call_args.args[0]
+        provider.client_factory()
+        transport = proxy_client.call_args.args[0]
+        assert transport.headers == {"Authorization": "Bearer existing-bearer"}
+        assert "X-Goog-Api-Key" not in transport.headers
 
 
 def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
