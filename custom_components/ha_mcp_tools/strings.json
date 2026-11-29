@@ -104,6 +104,8 @@
                     "remote_mcp_url": "Remote MCP endpoint URL",
                     "remote_mcp_bearer_token": "Remote MCP bearer token (optional)",
                     "remote_mcp_clear_bearer_token": "Remove stored remote MCP bearer token",
+                    "remote_mcp_stitch_api_key": "Stitch API key (optional)",
+                    "remote_mcp_clear_stitch_api_key": "Remove stored Stitch API key",
                     "core_mcp_entry_id": "Existing Home Assistant MCP connection",
                     "core_mcp_namespace": "Home Assistant MCP namespace"
                 },
