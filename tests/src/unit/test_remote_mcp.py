@@ -9,12 +9,14 @@ import pytest
 from custom_components.ha_mcp_tools.const import (
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_STITCH_API_KEY,
 )
 from custom_components.ha_mcp_tools.remote_mcp import (
     register_remote_mcp_if_configured,
     register_remote_mcp_upstream,
     remote_mcp_config_error,
     remote_mcp_config_snapshot,
+    remote_mcp_form_errors,
 )
 from ha_mcp._vendor.fastmcp.server.providers.proxy import ProxyProvider
 from ha_mcp.providers.home_assistant_core import HomeAssistantCoreMCPProvider
@@ -50,6 +52,13 @@ def test_invalid_remote_mcp_endpoint(url: str) -> None:
 
 def test_blank_endpoint_disables_upstream() -> None:
     assert remote_mcp_config_error("not a namespace", "") is None
+
+
+@pytest.mark.parametrize("api_key", ["stitch-secret\rrotated", "stitch-secret\nrotated"])
+def test_stitch_api_key_rejects_line_breaks(api_key: str) -> None:
+    assert remote_mcp_form_errors({OPT_REMOTE_MCP_STITCH_API_KEY: api_key}) == {
+        OPT_REMOTE_MCP_STITCH_API_KEY: "invalid_remote_mcp_api_key"
+    }
 
 
 def test_provider_is_registered_under_namespace_and_uses_explicit_auth_only() -> None:
