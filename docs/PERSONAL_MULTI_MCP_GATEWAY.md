@@ -10,7 +10,7 @@ The first downstreams in scope are:
 
 ## Intended topology
 
-\`\`\`text
+```text
 ChatGPT
   | one MCP connection
   v
@@ -18,8 +18,8 @@ HA-MCP in Home Assistant (ha-mcp-sco)
   |-- native Home Assistant tools
   |-- selected Home Assistant Core MCP connection (for example, a separately
   |   configured Fedora MCP connection)
-  \`-- direct remote MCP upstream (currently one slot; Stitch is supported)
-\`\`\`
+  `-- direct remote MCP upstream (currently one slot; Stitch is supported)
+```
 
 HA-MCP is the intended gateway/aggregation point. Fedora MCP remains independently hosted and must not be described as running inside Home Assistant. The current code can reuse a separately selected Home Assistant Core MCP connection and can proxy one directly configured remote MCP endpoint. It is not yet a general registry that can hold any number of independently configured remote MCP servers.
 
@@ -74,7 +74,7 @@ The feature branch implements this as a dedicated password field in the HA-MCP S
 - CR and LF characters are rejected before the value is saved.
 - The existing direct remote-upstream slot is reused; this does not add a multi-upstream registry.
 
-The implementation is committed on feat/stitch-mcp-upstream and proposed in PR #4. Unit tests have been added for header selection, credential isolation, persistence, clearing, line-break rejection and the embedded-worker configuration snapshot. At the time of this document update, pytest, Ruff, mypy and live Home Assistant testing have **not** been run successfully, and no Stitch key has been configured in the deployed HA instance. Do not treat the branch as ready to configure or deploy until those checks pass.
+The implementation is committed on feat/stitch-mcp-upstream and proposed in PR #4. Unit tests have been added for header selection, credential isolation, persistence, clearing, line-break rejection and the embedded-worker configuration snapshot. At the time of this document update, pytest, Ruff, mypy and live Home Assistant testing have **not yet been run**, and no Stitch key has been configured in the deployed HA instance. Do not treat the branch as ready to configure or deploy until those checks pass.
 
 ## Fedora integration
 
