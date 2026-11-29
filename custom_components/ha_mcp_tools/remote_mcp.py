@@ -27,9 +27,9 @@ from .const import (
     OPT_CORE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
-    OPT_REMOTE_MCP_STITCH_API_KEY,
     OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_STITCH_API_KEY,
     OPT_REMOTE_MCP_URL,
 )
 
@@ -60,7 +60,7 @@ def remote_mcp_option_fields(
                 "suggested_value": suggested_values.get(OPT_REMOTE_MCP_URL, "")
             },
         ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
-        # Never pre-filled: the stored bearer token is kept out of the options form.
+        # Never pre-filled: stored upstream credentials stay out of the options form.
         vol.Optional(OPT_REMOTE_MCP_BEARER_TOKEN, default=""): TextSelector(
             TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="off")
         ),
@@ -102,7 +102,7 @@ def adopt_remote_mcp_token(
     *,
     schedule_reload: bool,
 ) -> None:
-    """Store the upstream bearer token in entry.data and reload when needed."""
+    """Store upstream credentials in entry.data and reload when needed."""
     token = str(user_input.get(OPT_REMOTE_MCP_BEARER_TOKEN, "") or "").strip()
     clear = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, False))
     stitch_key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "").strip()
@@ -247,8 +247,11 @@ def register_remote_mcp_if_configured(
     if url:
         try:
             register_remote_mcp_upstream(
-                mcp, namespace=namespace, url=url, bearer_token=bearer_token,
-                stitch_api_key=stitch_api_key
+                mcp,
+                namespace=namespace,
+                url=url,
+                bearer_token=bearer_token,
+                stitch_api_key=stitch_api_key,
             )
         except Exception:
             _LOGGER.exception(
