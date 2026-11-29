@@ -246,7 +246,7 @@ def register_remote_mcp_upstream(
     def client_factory() -> Any:
         transport = streamable_http_transport(url, headers=headers)
         # Never relay HA-MCP caller authorization to a different upstream. Only
-        # the explicitly configured bearer token above is sent to this server.
+        # the explicitly selected upstream credential is sent to this server.
         return proxy_client(transport, forward_incoming_headers=False)
 
     provider = proxy_provider(client_factory, cache_ttl=30.0)
