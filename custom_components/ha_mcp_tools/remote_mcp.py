@@ -162,8 +162,8 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
     url = str(user_input.get(OPT_REMOTE_MCP_URL, "") or "").strip()
     error = remote_mcp_config_error(namespace, url)
     if error is None:
-        key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "").strip()
-        if "\\r" in key or "\\n" in key:
+        key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "")
+        if "\r" in key or "\n" in key:
             return {OPT_REMOTE_MCP_STITCH_API_KEY: "invalid_remote_mcp_api_key"}
         return {}
     field = (
