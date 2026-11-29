@@ -25,6 +25,7 @@ from custom_components.ha_mcp_tools.const import (
     DATA_OAUTH_CLIENT_SECRET,
     DATA_OAUTH_SIGNING_KEY,
     DATA_REMOTE_MCP_BEARER_TOKEN,
+    DATA_REMOTE_MCP_STITCH_API_KEY,
     DATA_WEBHOOK_ID,
     OPT_ADMIN_TOKEN_REPLACEMENT,
     OPT_CORE_MCP_ENTRY_ID,
@@ -33,6 +34,8 @@ from custom_components.ha_mcp_tools.const import (
     OPT_PIP_SPEC,
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
+    OPT_REMOTE_MCP_STITCH_API_KEY,
+    OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_URL,
     OPT_SERVER_PORT,
@@ -253,6 +256,52 @@ async def test_remote_mcp_bearer_token_is_stored_outside_options(
     assert entry.data[DATA_REMOTE_MCP_BEARER_TOKEN] == token
     assert OPT_REMOTE_MCP_BEARER_TOKEN not in entry.options
     assert token not in str(entry.options)
+
+
+async def test_stitch_api_key_is_stored_outside_options(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(hass, data={DATA_WEBHOOK_ID: "w"})
+    api_key = "stitch-upstream-secret"
+
+    await _save(hass, entry, {OPT_REMOTE_MCP_STITCH_API_KEY: api_key})
+
+    assert entry.data[DATA_REMOTE_MCP_STITCH_API_KEY] == api_key
+    assert OPT_REMOTE_MCP_STITCH_API_KEY not in entry.options
+    assert api_key not in str(entry.options)
+
+
+async def test_saving_stitch_api_key_preserves_existing_remote_bearer_token(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(
+        hass,
+        data={
+            DATA_WEBHOOK_ID: "w",
+            DATA_REMOTE_MCP_BEARER_TOKEN: "existing-upstream-bearer",
+        },
+    )
+
+    await _save(hass, entry, {OPT_REMOTE_MCP_STITCH_API_KEY: "new-stitch-key"})
+
+    assert entry.data[DATA_REMOTE_MCP_BEARER_TOKEN] == "existing-upstream-bearer"
+    assert entry.data[DATA_REMOTE_MCP_STITCH_API_KEY] == "new-stitch-key"
+
+
+async def test_stitch_api_key_can_be_cleared(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(
+        hass,
+        data={
+            DATA_WEBHOOK_ID: "w",
+            DATA_REMOTE_MCP_STITCH_API_KEY: "old-stitch-key",
+        },
+    )
+
+    await _save(hass, entry, {OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY: True})
+
+    assert DATA_REMOTE_MCP_STITCH_API_KEY not in entry.data
 
 
 async def test_remote_mcp_token_can_be_cleared(
