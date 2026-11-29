@@ -31,6 +31,12 @@
 
 ---
 
+## Personal multi-MCP gateway work
+
+This repository also contains a personal gateway extension effort: HA-MCP in Home Assistant is intended to aggregate multiple downstream MCP servers, initially Fedora workstation MCP and Google Stitch. This is separate from the upstream HA-MCP product documentation. See [Personal Multi-MCP Gateway](docs/PERSONAL_MULTI_MCP_GATEWAY.md) for the current/target architecture and implementation status.
+
+---
+
 ## 🚀 Get Started
 
 The recommended way to run ha-mcp is the **HA-MCP integration**. It installs into Home Assistant through the built-in Marketplace, runs the full server **in-process**, and works on **every** Home Assistant installation type — Home Assistant OS, Supervised, Container, and Core — with full feature parity. It is the easiest setup in every case: setup asks for an administrator access token and how clients may connect.
