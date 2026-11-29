@@ -223,10 +223,25 @@ def register_remote_mcp_upstream(
     proxy_provider = proxies.ProxyProvider
 
     headers = {}
-    if bearer_token and bearer_token.strip():
+    stitch_endpoint = urlsplit(url)
+    configured_stitch_key = (stitch_api_key or "").strip()
+    use_stitch_api_key = (
+        bool(configured_stitch_key)
+        and stitch_endpoint.scheme == "https"
+        and stitch_endpoint.hostname == "stitch.googleapis.com"
+    )
+    if use_stitch_api_key:
+        # Bind this credential to Google's Stitch host. Do not disclose it to
+        # another configurable MCP endpoint, and do not send a retained Bearer
+        # credential alongside Stitch's API-key authentication.
+        headers["X-Goog-Api-Key"] = configured_stitch_key
+    elif bearer_token and bearer_token.strip():
         headers["Authorization"] = f"Bearer {bearer_token.strip()}"
-    if stitch_api_key and stitch_api_key.strip():
-        headers["X-Goog-Api-Key"] = stitch_api_key.strip()
+    elif configured_stitch_key:
+        _LOGGER.warning(
+            "Stitch API key was not forwarded because the remote MCP endpoint "
+            "is not https://stitch.googleapis.com"
+        )
     headers = headers or None
 
     def client_factory() -> Any:
