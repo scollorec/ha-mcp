@@ -78,6 +78,25 @@ def test_provider_is_registered_under_namespace_and_uses_explicit_auth_only() ->
         assert proxy_client.call_args.kwargs == {"forward_incoming_headers": False}
 
 
+def test_stitch_api_key_is_sent_as_google_api_key_header() -> None:
+    mcp = Mock()
+
+    with patch(
+        "ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient"
+    ) as proxy_client:
+        register_remote_mcp_upstream(
+            mcp,
+            namespace="stitch",
+            url="https://stitch.googleapis.com/mcp",
+            stitch_api_key="stitch-secret",
+        )
+        provider = mcp.add_provider.call_args.args[0]
+        provider.client_factory()
+        transport = proxy_client.call_args.args[0]
+        assert transport.headers == {"X-Goog-Api-Key": "stitch-secret"}
+        assert proxy_client.call_args.kwargs == {"forward_incoming_headers": False}
+
+
 def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
     """Pass the Core config-entry identity to the embedded worker, not its URL."""
     config = remote_mcp_config_snapshot(
