@@ -112,7 +112,7 @@ def adopt_remote_mcp_token(
     data = dict(entry.data)
     if token:
         data[DATA_REMOTE_MCP_BEARER_TOKEN] = token
-    else:
+    elif clear:
         data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
     if stitch_key:
         data[DATA_REMOTE_MCP_STITCH_API_KEY] = stitch_key
@@ -162,6 +162,9 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
     url = str(user_input.get(OPT_REMOTE_MCP_URL, "") or "").strip()
     error = remote_mcp_config_error(namespace, url)
     if error is None:
+        key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "").strip()
+        if "\\r" in key or "\\n" in key:
+            return {OPT_REMOTE_MCP_STITCH_API_KEY: "invalid_remote_mcp_api_key"}
         return {}
     field = (
         OPT_REMOTE_MCP_NAMESPACE
