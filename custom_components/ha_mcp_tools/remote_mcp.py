@@ -22,10 +22,13 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     DATA_REMOTE_MCP_BEARER_TOKEN,
+    DATA_REMOTE_MCP_STITCH_API_KEY,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
+    OPT_REMOTE_MCP_STITCH_API_KEY,
+    OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_URL,
 )
@@ -62,6 +65,10 @@ def remote_mcp_option_fields(
             TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="off")
         ),
         vol.Optional(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, default=False): bool,
+        vol.Optional(OPT_REMOTE_MCP_STITCH_API_KEY, default=""): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="off")
+        ),
+        vol.Optional(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, default=False): bool,
     }
 
 
@@ -82,6 +89,8 @@ def normalize_remote_mcp_options(cleaned: dict[str, Any]) -> dict[str, Any]:
     # Credentials belong in entry.data, never the publicly readable options.
     cleaned.pop(OPT_REMOTE_MCP_BEARER_TOKEN, None)
     cleaned.pop(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, None)
+    cleaned.pop(OPT_REMOTE_MCP_STITCH_API_KEY, None)
+    cleaned.pop(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, None)
     return cleaned
 
 
@@ -96,13 +105,19 @@ def adopt_remote_mcp_token(
     """Store the upstream bearer token in entry.data and reload when needed."""
     token = str(user_input.get(OPT_REMOTE_MCP_BEARER_TOKEN, "") or "").strip()
     clear = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, False))
-    if not token and not clear:
+    stitch_key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "").strip()
+    clear_stitch = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, False))
+    if not token and not clear and not stitch_key and not clear_stitch:
         return
     data = dict(entry.data)
     if token:
         data[DATA_REMOTE_MCP_BEARER_TOKEN] = token
     else:
         data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
+    if stitch_key:
+        data[DATA_REMOTE_MCP_STITCH_API_KEY] = stitch_key
+    elif clear_stitch:
+        data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
     if data == entry.data:
         return
     hass.config_entries.async_update_entry(entry, data=data)
@@ -158,7 +173,7 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
 
 def remote_mcp_config_snapshot(
     options: Mapping[str, Any], data: Mapping[str, Any]
-) -> tuple[str, str, str, str, str]:
+) -> tuple[str, str, str, str, str, str]:
     """Copy configured MCP selections and secrets before worker startup."""
     return (
         str(options.get(OPT_REMOTE_MCP_NAMESPACE, "remote") or "remote")
@@ -166,6 +181,7 @@ def remote_mcp_config_snapshot(
         .lower(),
         str(options.get(OPT_REMOTE_MCP_URL, "") or "").strip(),
         str(data.get(DATA_REMOTE_MCP_BEARER_TOKEN, "") or ""),
+        str(data.get(DATA_REMOTE_MCP_STITCH_API_KEY, "") or ""),
         str(options.get(OPT_CORE_MCP_ENTRY_ID, "") or "").strip(),
         str(options.get(OPT_CORE_MCP_NAMESPACE, "remote") or "remote").strip().lower(),
     )
@@ -177,6 +193,7 @@ def register_remote_mcp_upstream(
     namespace: str,
     url: str,
     bearer_token: str = "",
+    stitch_api_key: str = "",
 ) -> None:
     """Attach one remote Streamable HTTP MCP server under a tool namespace.
 
@@ -202,11 +219,12 @@ def register_remote_mcp_upstream(
     proxy_client = proxies.ProxyClient
     proxy_provider = proxies.ProxyProvider
 
-    headers = (
-        {"Authorization": f"Bearer {bearer_token.strip()}"}
-        if bearer_token and bearer_token.strip()
-        else None
-    )
+    headers = {}
+    if bearer_token and bearer_token.strip():
+        headers["Authorization"] = f"Bearer {bearer_token.strip()}"
+    if stitch_api_key and stitch_api_key.strip():
+        headers["X-Goog-Api-Key"] = stitch_api_key.strip()
+    headers = headers or None
 
     def client_factory() -> Any:
         transport = streamable_http_transport(url, headers=headers)
@@ -219,14 +237,15 @@ def register_remote_mcp_upstream(
 
 
 def register_remote_mcp_if_configured(
-    mcp: Any, config: tuple[str, str, str, str, str]
+    mcp: Any, config: tuple[str, str, str, str, str, str]
 ) -> None:
     """Register the configured direct and Home Assistant Core MCP providers."""
-    namespace, url, bearer_token, core_entry_id, core_namespace = config
+    namespace, url, bearer_token, stitch_api_key, core_entry_id, core_namespace = config
     if url:
         try:
             register_remote_mcp_upstream(
-                mcp, namespace=namespace, url=url, bearer_token=bearer_token
+                mcp, namespace=namespace, url=url, bearer_token=bearer_token,
+                stitch_api_key=stitch_api_key
             )
         except Exception:
             _LOGGER.exception(
