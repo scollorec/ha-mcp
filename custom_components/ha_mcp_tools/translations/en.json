@@ -57,6 +57,7 @@
             "credentials_needed": "Enter an administrator account's user name and password, or paste an access token.",
             "invalid_remote_mcp_namespace": "Use 1-32 lowercase letters, digits or underscores; start with a letter.",
             "invalid_remote_mcp_url": "Enter an http:// or https:// MCP endpoint URL without embedded credentials or a fragment.",
+            "invalid_remote_mcp_api_key": "Stitch API keys must not contain carriage returns or newline characters.",
             "invalid_core_mcp_entry": "Choose an MCP connection configured in Home Assistant.",
             "invalid_core_mcp_namespace": "Use 1-32 lowercase letters, digits or underscores; start with a letter."
         },
