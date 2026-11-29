@@ -137,6 +137,8 @@
                     "remote_mcp_url": "Streamable HTTP MCP endpoint, for example http://192.168.1.55:8765/mcp. The upstream is contacted when its tools are listed or called, not during HA-MCP startup. Only configure trusted endpoints reachable from this Home Assistant machine.",
                     "remote_mcp_bearer_token": "Optional Bearer credential for the remote MCP server. Leave empty to keep the currently stored token. It is stored separately from options and is never shown again.",
                     "remote_mcp_clear_bearer_token": "Remove the previously stored remote MCP Bearer credential. A newly entered token takes precedence.",
+                    "remote_mcp_stitch_api_key": "Google Stitch API key. Stored in entry data, not options; leave empty to keep the existing key.",
+                    "remote_mcp_clear_stitch_api_key": "Remove the stored Google Stitch API key.",
                     "core_mcp_entry_id": "Select an MCP connection already configured in Home Assistant. HA-MCP reuses Home Assistant Core's endpoint and authentication; no second URL or token is stored.",
                     "core_mcp_namespace": "Prefix the selected connection's tools so they remain distinct from HA-MCP's own tools."
                 }
