@@ -16,9 +16,8 @@ ChatGPT
   v
 HA-MCP in Home Assistant (ha-mcp-sco)
   |-- native Home Assistant tools
-  |-- selected Home Assistant Core MCP connection (for example, a separately
-  |   configured Fedora MCP connection)
-  `-- direct remote MCP upstream (currently one slot; Stitch is supported)
+  |-- selected Home Assistant Core MCP connection (if separately configured)
+  `-- one direct remote MCP upstream (Stitch in this feature branch)
 ```
 
 HA-MCP is the intended gateway/aggregation point. Fedora MCP remains independently hosted and must not be described as running inside Home Assistant. The current code can reuse a separately selected Home Assistant Core MCP connection and can proxy one directly configured remote MCP endpoint. It is not yet a general registry that can hold any number of independently configured remote MCP servers.
@@ -48,7 +47,7 @@ These are code-level observations, not claims that every upstream is configured 
 | Upstream identity | Namespace + URL | Stable per-upstream ID, namespace, URL |
 | Authentication | Optional Bearer token plus dedicated Stitch API-key support | Per-upstream auth strategy |
 | Secrets | Bearer token and Stitch key kept in config-entry data, not public options | Keep secrets out of options/UI readbacks, logs, chat, and Git |
-| Fedora MCP | Separate workstation MCP; can be selected through a separately configured HA Core MCP connection | Aggregate through HA-MCP while keeping Fedora independently hosted |
+| Fedora MCP | Separate workstation service; not automatically registered by this Stitch feature | Expose through an explicitly configured and verified gateway path while keeping Fedora independently hosted |
 | Stitch | Code supports https://stitch.googleapis.com/mcp and X-Goog-Api-Key; not yet live-verified or configured | Connect and verify tool discovery and calls |
 | ChatGPT | Can connect to HA-MCP endpoint | One connector exposing tools from HA, Fedora and Stitch |
 
@@ -78,9 +77,9 @@ The implementation is committed on feat/stitch-mcp-upstream and proposed in PR #
 
 ## Fedora integration
 
-Fedora MCP is a separate workstation service. Its host, lifecycle and access controls remain independent of Home Assistant. The present HA-MCP code can reuse a selected Home Assistant Core MCP config entry, but that is distinct from the direct remote-upstream configuration. Confirm how the Fedora MCP connection is registered in Home Assistant before describing it as exposed through HA-MCP.
+Fedora MCP is a separate workstation service. Its host, lifecycle and access controls remain independent of Home Assistant. The Home Assistant Core MCP connection selector reuses an MCP connection already configured in Home Assistant; it is a separate feature from the direct remote-upstream slot. Do not assume the selected Core connection is Fedora, and do not describe Fedora as registered through HA-MCP until its actual connection path has been confirmed.
 
-The gateway should not execute Fedora commands itself or merge Fedora's runtime into HA. It should proxy the separately configured MCP connection and preserve that service's independent lifecycle.
+PR #4 adds Stitch to the direct remote-upstream slot. It does not add Fedora-specific configuration or automatically discover a Fedora MCP endpoint. The gateway should not execute Fedora commands itself or merge Fedora's runtime into HA. It should proxy an explicitly configured MCP connection and preserve that service's independent lifecycle.
 
 ## Implementation sequence
 
