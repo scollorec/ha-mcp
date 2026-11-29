@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from custom_components.ha_mcp_tools.const import (
+    DATA_REMOTE_MCP_STITCH_API_KEY,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_STITCH_API_KEY,
@@ -122,10 +123,17 @@ def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
             OPT_CORE_MCP_ENTRY_ID: "fedora-entry",
             OPT_CORE_MCP_NAMESPACE: "Fedora_Workstation",
         },
-        {},
+        {DATA_REMOTE_MCP_STITCH_API_KEY: "stitch-secret"},
     )
 
-    assert config == ("remote", "", "", "", "fedora-entry", "fedora_workstation")
+    assert config == (
+        "remote",
+        "",
+        "",
+        "stitch-secret",
+        "fedora-entry",
+        "fedora_workstation",
+    )
 
 
 def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
