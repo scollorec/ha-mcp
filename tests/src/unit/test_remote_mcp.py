@@ -54,7 +54,16 @@ def test_blank_endpoint_disables_upstream() -> None:
     assert remote_mcp_config_error("not a namespace", "") is None
 
 
-@pytest.mark.parametrize("api_key", ["stitch-secret\rrotated", "stitch-secret\nrotated"])
+@pytest.mark.parametrize(
+    "api_key",
+    [
+        "stitch-secret\rrotated",
+        "stitch-secret\nrotated",
+        "stitch-secret\r",
+        "stitch-secret\n",
+        "stitch-secret\r\nrotated",
+    ],
+)
 def test_stitch_api_key_rejects_line_breaks(api_key: str) -> None:
     assert remote_mcp_form_errors({OPT_REMOTE_MCP_STITCH_API_KEY: api_key}) == {
         OPT_REMOTE_MCP_STITCH_API_KEY: "invalid_remote_mcp_api_key"
