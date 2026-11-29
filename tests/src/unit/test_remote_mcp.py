@@ -88,7 +88,7 @@ def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
         {},
     )
 
-    assert config == ("remote", "", "", "fedora-entry", "fedora_workstation")
+    assert config == ("remote", "", "", "", "fedora-entry", "fedora_workstation")
 
 
 def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
@@ -97,7 +97,7 @@ def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
 
     register_remote_mcp_if_configured(
         mcp,
-        ("remote", "", "", "fedora-entry", "fedora_workstation"),
+        ("remote", "", "", "", "fedora-entry", "fedora_workstation"),
     )
 
     mcp.add_provider.assert_called_once()
