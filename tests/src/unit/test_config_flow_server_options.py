@@ -742,3 +742,32 @@ async def test_provider_secret_can_be_cleared_without_exposing_it(
     )
 
     assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in entry.data
+
+
+
+async def test_changing_provider_auth_to_none_removes_stored_credential(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(
+        hass,
+        data={
+            DATA_WEBHOOK_ID: "w",
+            DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "old-secret"},
+        },
+        options={
+            OPT_REMOTE_MCP_PROVIDERS_JSON: (
+                '[{"id":"stitch","name":"Google Stitch",'
+                '"url":"https://stitch.googleapis.com/mcp","namespace":"stitch",'
+                '"auth_type":"stitch_api_key","enabled":true}]'
+            )
+        },
+    )
+    updated_registry = (
+        '[{"id":"stitch","name":"Google Stitch",'
+        '"url":"https://stitch.googleapis.com/mcp","namespace":"stitch",'
+        '"auth_type":"none","enabled":true}]'
+    )
+
+    await _save(hass, entry, {OPT_REMOTE_MCP_PROVIDERS_JSON: updated_registry})
+
+    assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in entry.data
