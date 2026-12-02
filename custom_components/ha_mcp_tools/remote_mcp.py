@@ -347,13 +347,9 @@ def remote_mcp_config_error(namespace: str, url: str) -> str | None:
 
 def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
     """Return field errors for invalid registry, credentials or legacy settings."""
-    if OPT_REMOTE_MCP_PROVIDERS_JSON in user_input:
+    registry_value = str(user_input.get(OPT_REMOTE_MCP_PROVIDERS_JSON, "") or "").strip()
+    if registry_value:
         try:
-            registry_value = str(
-                user_input.get(OPT_REMOTE_MCP_PROVIDERS_JSON, "") or ""
-            ).strip()
-            if not registry_value:
-                raise ValueError("invalid_remote_mcp_providers")
             providers = parse_remote_mcp_providers(registry_value)
             credentials = _parse_provider_credentials(
                 user_input.get(OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON)
@@ -365,15 +361,23 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
                 else OPT_REMOTE_MCP_PROVIDERS_JSON
             )
             return {field: str(err)}
+
         provider_ids = {provider["id"] for provider in providers}
         if not set(credentials).issubset(provider_ids):
-            return {OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"}
+            return {
+                OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON:
+                    "invalid_remote_mcp_credentials"
+            }
         no_auth_ids = {
-            provider["id"] for provider in providers
+            provider["id"]
+            for provider in providers
             if provider["auth_type"] == AUTH_NONE
         }
         if set(credentials).intersection(no_auth_ids):
-            return {OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"}
+            return {
+                OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON:
+                    "invalid_remote_mcp_credentials"
+            }
         clear_ids = {
             item.strip().lower()
             for item in str(
@@ -382,7 +386,10 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
             if item.strip()
         }
         if not clear_ids.issubset(provider_ids):
-            return {OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS: "invalid_remote_mcp_credentials"}
+            return {
+                OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS:
+                    "invalid_remote_mcp_credentials"
+            }
         core_entry = str(user_input.get(OPT_CORE_MCP_ENTRY_ID, "") or "")
         core_namespace = str(
             user_input.get(OPT_CORE_MCP_NAMESPACE, "remote") or "remote"
