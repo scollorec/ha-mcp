@@ -45,11 +45,13 @@ def test_the_runners_take_similar_shares() -> None:
     assert max(shares) <= 1.2 * min(shares)
 
 
-# The stable job and its mirror on the beta Core.
-_UNIT_JOBS = ["unit-tests", "unit-tests-beta"]
+# The stable Core job uses explicit shards. The beta Core job deliberately runs
+# one complete suite: Syrupy 7 checks selected snapshots against all collected
+# tests, so custom post-collection sharding makes its safety check incomplete.
+_SHARDED_JOBS = ["unit-tests"]
 
 
-@pytest.mark.parametrize("job", _UNIT_JOBS)
+@pytest.mark.parametrize("job", _SHARDED_JOBS)
 def test_each_runner_is_told_its_own_shard(job: str) -> None:
     """Without the variable every runner would run the whole suite."""
     (run,) = [
@@ -60,12 +62,20 @@ def test_each_runner_is_told_its_own_shard(job: str) -> None:
     assert run["env"]["UNIT_TEST_SHARD"] == "${{ matrix.shard }}"
 
 
-def test_the_beta_job_is_split_like_the_stable_one() -> None:
-    """A beta matrix with its own shard list could skip tests the stable job runs."""
-    assert _jobs()["unit-tests-beta"]["strategy"]["matrix"]["shard"] == _shards()
+def test_the_beta_job_runs_the_complete_suite_without_custom_sharding() -> None:
+    """Keep Syrupy 7's selected/collected snapshot completeness check enabled."""
+    job = _jobs()["unit-tests-beta"]
+    (run,) = [
+        step
+        for step in job["steps"]
+        if "pytest tests/src/unit/" in step.get("run", "")
+    ]
+    assert "strategy" not in job
+    assert "UNIT_TEST_SHARD" not in run.get("env", {})
+    assert "-n logical" in run["run"]
 
 
-@pytest.mark.parametrize("job", _UNIT_JOBS)
+@pytest.mark.parametrize("job", _SHARDED_JOBS)
 def test_the_app_tests_run_on_one_runner_only(job: str) -> None:
     """They are not split by shard, so every other runner would repeat them."""
     (run,) = [
@@ -116,3 +126,14 @@ def test_a_shard_outside_the_split_is_refused(shard: str) -> None:
     """A typo in the matrix would otherwise select no test and pass."""
     with pytest.raises(ValueError):
         in_shard("tests/src/unit/test_x.py::test_y", shard)
+
+
+def test_beta_app_tests_run_once_after_the_beta_dependencies_install() -> None:
+    """The unsharded beta runner must not repeat the app suite."""
+    (run,) = [
+        step
+        for step in _jobs()["unit-tests-beta"]["steps"]
+        if "pytest tests/addon/" in step.get("run", "")
+    ]
+    assert "steps.install.outcome == 'success'" in run["if"]
+    assert "matrix." not in run["if"]
