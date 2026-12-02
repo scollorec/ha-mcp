@@ -388,17 +388,27 @@ def register_remote_mcp_upstream(
     parsed_endpoint = urlsplit(url)
     # Preserve the original PR #4 arguments while allowing providers to select
     # their own explicit authentication method through the registry.
-    selected_auth = auth_type or (
-        "google_api_key"
-        if stitch_api_key
-        else "bearer"
-        if bearer_token
-        else "none"
+    stitch_host = (
+        parsed_endpoint.scheme == "https"
+        and parsed_endpoint.hostname == "stitch.googleapis.com"
     )
+    if auth_type is not None:
+        selected_auth = auth_type
+    elif stitch_api_key and stitch_host:
+        selected_auth = "google_api_key"
+    elif bearer_token:
+        selected_auth = "bearer"
+    else:
+        selected_auth = "none"
     selected_credential = (
         credential
         or (stitch_api_key if selected_auth == "google_api_key" else bearer_token)
     ).strip()
+    if stitch_api_key and not stitch_host and not bearer_token:
+        _LOGGER.warning(
+            "Stitch API key was not forwarded because the remote MCP endpoint "
+            "is not https://stitch.googleapis.com"
+        )
     if selected_auth == "google_api_key":
         if not (
             parsed_endpoint.scheme == "https"
