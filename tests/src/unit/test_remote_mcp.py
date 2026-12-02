@@ -14,14 +14,14 @@ from custom_components.ha_mcp_tools.const import (
     OPT_REMOTE_MCP_STITCH_API_KEY,
 )
 from custom_components.ha_mcp_tools.remote_mcp import (
+    parse_remote_mcp_provider_secrets,
+    parse_remote_mcp_providers,
+    provider_registry_form_errors,
     register_remote_mcp_if_configured,
     register_remote_mcp_upstream,
     remote_mcp_config_error,
     remote_mcp_config_snapshot,
     remote_mcp_form_errors,
-    parse_remote_mcp_providers,
-    parse_remote_mcp_provider_secrets,
-    provider_registry_form_errors,
 )
 from ha_mcp._vendor.fastmcp.server.providers.proxy import ProxyProvider
 from ha_mcp.providers.home_assistant_core import HomeAssistantCoreMCPProvider
@@ -239,6 +239,34 @@ def test_provider_registry_form_errors_rejects_unknown_secret_ids() -> None:
     )
 
     assert errors == {"remote_mcp_provider_secrets": "invalid_remote_mcp_provider_secrets"}
+
+
+def test_provider_registry_uses_stitch_api_key_header() -> None:
+    mcp = Mock()
+    providers = [
+        {
+            "id": "stitch",
+            "name": "Google Stitch",
+            "url": "https://stitch.googleapis.com/mcp",
+            "namespace": "stitch",
+            "auth": "google_api_key",
+            "enabled": True,
+        }
+    ]
+
+    with patch(
+        "ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient"
+    ) as proxy_client:
+        register_remote_mcp_if_configured(
+            mcp,
+            ("legacy", ENDPOINT, "", "", "", "remote", providers, True, {"stitch": "stitch-key"}),
+        )
+        provider = mcp.add_provider.call_args.args[0]
+        provider.client_factory()
+        transport = proxy_client.call_args.args[0]
+
+    assert transport.headers == {"X-Goog-Api-Key": "stitch-key"}
+    assert proxy_client.call_args.kwargs == {"forward_incoming_headers": False}
 
 
 def test_provider_registry_registers_providers_independently() -> None:
