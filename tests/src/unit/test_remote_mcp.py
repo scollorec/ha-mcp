@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
 from custom_components.ha_mcp_tools.const import (
+    DATA_REMOTE_MCP_PROVIDER_SECRETS,
     DATA_REMOTE_MCP_STITCH_API_KEY,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_PROVIDERS,
     OPT_REMOTE_MCP_STITCH_API_KEY,
 )
 from custom_components.ha_mcp_tools.remote_mcp import (
@@ -18,6 +20,9 @@ from custom_components.ha_mcp_tools.remote_mcp import (
     remote_mcp_config_error,
     remote_mcp_config_snapshot,
     remote_mcp_form_errors,
+    parse_remote_mcp_providers,
+    parse_remote_mcp_provider_secrets,
+    provider_registry_form_errors,
 )
 from ha_mcp._vendor.fastmcp.server.providers.proxy import ProxyProvider
 from ha_mcp.providers.home_assistant_core import HomeAssistantCoreMCPProvider
@@ -164,6 +169,9 @@ def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
         "stitch-secret",
         "fedora-entry",
         "fedora_workstation",
+        [],
+        False,
+        {},
     )
 
 
@@ -173,10 +181,149 @@ def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
 
     register_remote_mcp_if_configured(
         mcp,
-        ("remote", "", "", "", "fedora-entry", "fedora_workstation"),
+        ("remote", "", "", "", "fedora-entry", "fedora_workstation", [], False, {}),
     )
 
     mcp.add_provider.assert_called_once()
     provider = mcp.add_provider.call_args.args[0]
     assert isinstance(provider, HomeAssistantCoreMCPProvider)
     assert mcp.add_provider.call_args.kwargs == {"namespace": "fedora_workstation"}
+
+
+def test_provider_registry_parses_multiple_providers() -> None:
+    providers = parse_remote_mcp_providers(
+        '[{"id":"stitch","name":"Google Stitch","url":"https://stitch.googleapis.com/mcp",'
+        '"namespace":"stitch","auth":"google_api_key","enabled":true},'
+        '{"id":"fedora","name":"Fedora workstation","url":"http://192.168.1.55:8765/mcp",'
+        '"namespace":"fedora","auth":"none","enabled":true}]'
+    )
+
+    assert [provider["id"] for provider in providers] == ["stitch", "fedora"]
+    assert [provider["namespace"] for provider in providers] == ["stitch", "fedora"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "not-json",
+        "{}",
+        '[{"id":"stitch","name":"Stitch","url":"https://stitch.googleapis.com/mcp",'
+        '"namespace":"same","auth":"google_api_key"},'
+        '{"id":"fedora","name":"Fedora","url":"http://localhost:8765/mcp",'
+        '"namespace":"same","auth":"none"}]',
+        '[{"id":"stitch","name":"Stitch","url":"https://stitch.googleapis.com.evil.test/mcp",'
+        '"namespace":"stitch","auth":"google_api_key"}]',
+        '[{"id":"stitch","name":"Stitch","url":"https://stitch.googleapis.com/mcp",'
+        '"namespace":"stitch","auth":"google_api_key","api_key":"must-not-be-here"}]',
+    ],
+)
+def test_provider_registry_rejects_invalid_config(payload: str) -> None:
+    with pytest.raises(ValueError):
+        parse_remote_mcp_providers(payload)
+
+
+def test_provider_secret_parser_rejects_newline_injection() -> None:
+    with pytest.raises(ValueError):
+        parse_remote_mcp_provider_secrets('{"stitch":"line1\\nline2"}')
+
+
+def test_provider_registry_form_errors_rejects_unknown_secret_ids() -> None:
+    errors = provider_registry_form_errors(
+        {
+            OPT_REMOTE_MCP_PROVIDERS: (
+                '[{"id":"stitch","name":"Google Stitch",'
+                '"url":"https://stitch.googleapis.com/mcp",'
+                '"namespace":"stitch","auth":"google_api_key"}]'
+            ),
+            "remote_mcp_provider_secrets": '{"unknown":"secret"}',
+        }
+    )
+
+    assert errors == {"remote_mcp_provider_secrets": "invalid_remote_mcp_provider_secrets"}
+
+
+def test_provider_registry_registers_providers_independently() -> None:
+    mcp = Mock()
+    providers = [
+        {
+            "id": "stitch",
+            "name": "Google Stitch",
+            "url": "https://stitch.googleapis.com/mcp",
+            "namespace": "stitch",
+            "auth": "google_api_key",
+            "enabled": True,
+        },
+        {
+            "id": "fedora",
+            "name": "Fedora workstation",
+            "url": ENDPOINT,
+            "namespace": "fedora",
+            "auth": "none",
+            "enabled": True,
+        },
+        {
+            "id": "disabled",
+            "name": "Disabled provider",
+            "url": ENDPOINT,
+            "namespace": "disabled",
+            "auth": "none",
+            "enabled": False,
+        },
+    ]
+
+    register_remote_mcp_if_configured(
+        mcp,
+        ("legacy", ENDPOINT, "", "", "", "remote", providers, True, {"stitch": "key"}),
+    )
+
+    assert [item.kwargs["namespace"] for item in mcp.add_provider.call_args_list] == [
+        "stitch",
+        "fedora",
+    ]
+
+
+def test_provider_registry_failure_does_not_block_other_providers() -> None:
+    providers = [
+        {
+            "id": "broken",
+            "name": "Broken provider",
+            "url": ENDPOINT,
+            "namespace": "broken",
+            "auth": "none",
+            "enabled": True,
+        },
+        {
+            "id": "working",
+            "name": "Working provider",
+            "url": ENDPOINT,
+            "namespace": "working",
+            "auth": "none",
+            "enabled": True,
+        },
+    ]
+
+    with patch(
+        "custom_components.ha_mcp_tools.remote_mcp.register_remote_mcp_upstream",
+        side_effect=[RuntimeError("upstream down"), None],
+    ) as register:
+        register_remote_mcp_if_configured(
+            Mock(),
+            ("legacy", ENDPOINT, "", "", "", "remote", providers, True, {}),
+        )
+
+    assert register.call_count == 2
+    assert [item.kwargs["namespace"] for item in register.call_args_list] == [
+        "broken",
+        "working",
+    ]
+
+
+def test_empty_but_configured_registry_does_not_reactivate_legacy_upstream() -> None:
+    mcp = Mock()
+
+    register_remote_mcp_if_configured(
+        mcp,
+        ("legacy", ENDPOINT, "", "", "", "remote", [], True, {}),
+    )
+
+    mcp.add_provider.assert_not_called()
