@@ -90,6 +90,7 @@ from .const import (
     OPT_OAUTH_CLIENT_SECRET,
     OPT_OAUTH_REGENERATE,
     OPT_PIP_SPEC,
+    OPT_REMOTE_MCP_PROVIDERS_JSON,
     OPT_REGENERATE_SECRETS,
     OPT_SECRET_PATH_OVERRIDE,
     OPT_SERVER_PORT,
@@ -441,6 +442,16 @@ class HaMcpServerOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         invalid: list[str] = []
         if user_input is not None:
+            # Home Assistant can omit an unchanged optional suggested-value
+            # field from the form payload. Preserve the stored provider registry
+            # in that case; an explicit [] remains the way to disable providers.
+            if (
+                OPT_REMOTE_MCP_PROVIDERS_JSON not in user_input
+                and OPT_REMOTE_MCP_PROVIDERS_JSON in opts
+            ):
+                user_input[OPT_REMOTE_MCP_PROVIDERS_JSON] = opts[
+                    OPT_REMOTE_MCP_PROVIDERS_JSON
+                ]
             errors = self._connect_path_override_errors(user_input)
             errors.update(remote_mcp_form_errors(user_input))
             errors.update(core_mcp_form_errors(self.hass, user_input))
