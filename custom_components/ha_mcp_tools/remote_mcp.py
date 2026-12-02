@@ -290,7 +290,6 @@ def adopt_remote_mcp_token(
         changed = data != entry.data
     elif registry_value:
         providers = parse_remote_mcp_providers(registry_value)
-        valid_ids = {provider["id"] for provider in providers}
         current = data.get(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, {})
         credentials = dict(current) if isinstance(current, dict) else {}
         valid_auth_ids = {
@@ -310,7 +309,7 @@ def adopt_remote_mcp_token(
         updates = _parse_provider_credentials(
             user_input.get(OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON)
         )
-        if not set(updates).issubset(valid_ids):
+        if not set(updates).issubset(valid_auth_ids):
             raise ValueError("invalid_remote_mcp_credentials")
         credentials.update(updates)
         if credentials:
