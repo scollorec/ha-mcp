@@ -25,6 +25,7 @@ from custom_components.ha_mcp_tools.const import (
     DATA_OAUTH_CLIENT_SECRET,
     DATA_OAUTH_SIGNING_KEY,
     DATA_REMOTE_MCP_BEARER_TOKEN,
+    DATA_REMOTE_MCP_PROVIDER_SECRETS,
     DATA_REMOTE_MCP_STITCH_API_KEY,
     DATA_WEBHOOK_ID,
     OPT_ADMIN_TOKEN_REPLACEMENT,
@@ -36,6 +37,8 @@ from custom_components.ha_mcp_tools.const import (
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_PROVIDERS,
+    OPT_REMOTE_MCP_PROVIDER_SECRETS,
     OPT_REMOTE_MCP_STITCH_API_KEY,
     OPT_REMOTE_MCP_URL,
     OPT_SERVER_PORT,
@@ -243,6 +246,56 @@ async def test_remote_mcp_upstream_settings_are_saved(
 
     assert entry.options[OPT_REMOTE_MCP_NAMESPACE] == "fedora"
     assert entry.options[OPT_REMOTE_MCP_URL] == REMOTE_MCP_URL
+
+
+async def test_remote_mcp_provider_registry_is_saved(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(hass)
+    providers = (
+        '[{"id":"stitch","name":"Google Stitch",'
+        '"url":"https://stitch.googleapis.com/mcp",'
+        '"namespace":"stitch","auth":"google_api_key","enabled":true}]'
+    )
+
+    await _save(hass, entry, {OPT_REMOTE_MCP_PROVIDERS: providers})
+
+    assert entry.options[OPT_REMOTE_MCP_PROVIDERS] == providers
+
+
+async def test_provider_credentials_are_stored_outside_options(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(hass, data={DATA_WEBHOOK_ID: "w"})
+    secret = "stitch-registry-secret"
+
+    await _save(
+        hass,
+        entry,
+        {OPT_REMOTE_MCP_PROVIDER_SECRETS: '{"stitch":"' + secret + '"}'},
+    )
+
+    assert entry.data[DATA_REMOTE_MCP_PROVIDER_SECRETS] == {"stitch": secret}
+    assert OPT_REMOTE_MCP_PROVIDER_SECRETS not in entry.options
+    assert secret not in str(entry.options)
+
+
+async def test_provider_credentials_can_be_cleared_individually(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(
+        hass,
+        data={
+            DATA_WEBHOOK_ID: "w",
+            DATA_REMOTE_MCP_PROVIDER_SECRETS: {"stitch": "old-secret"},
+        },
+    )
+
+    await _save(
+        hass, entry, {OPT_REMOTE_MCP_PROVIDER_SECRETS: '{"stitch":null}'}
+    )
+
+    assert DATA_REMOTE_MCP_PROVIDER_SECRETS not in entry.data
 
 
 async def test_remote_mcp_bearer_token_is_stored_outside_options(
