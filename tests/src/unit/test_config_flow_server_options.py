@@ -281,7 +281,16 @@ async def test_unchanged_provider_registry_survives_partial_options_save(
 async def test_provider_credentials_are_stored_outside_options(
     hass: HomeAssistant,
 ) -> None:
-    entry = add_options_entry(hass, data={DATA_WEBHOOK_ID: "w"})
+    providers = (
+        '[{"id":"stitch","name":"Google Stitch",'
+        '"url":"https://stitch.googleapis.com/mcp",'
+        '"namespace":"stitch","auth":"google_api_key","enabled":true}]'
+    )
+    entry = add_options_entry(
+        hass,
+        data={DATA_WEBHOOK_ID: "w"},
+        options={OPT_REMOTE_MCP_PROVIDERS: providers},
+    )
     secret = "stitch-registry-secret"
 
     await _save(
@@ -298,12 +307,18 @@ async def test_provider_credentials_are_stored_outside_options(
 async def test_provider_credentials_can_be_cleared_individually(
     hass: HomeAssistant,
 ) -> None:
+    providers = (
+        '[{"id":"stitch","name":"Google Stitch",'
+        '"url":"https://stitch.googleapis.com/mcp",'
+        '"namespace":"stitch","auth":"google_api_key","enabled":true}]'
+    )
     entry = add_options_entry(
         hass,
         data={
             DATA_WEBHOOK_ID: "w",
             DATA_REMOTE_MCP_PROVIDER_SECRETS: {"stitch": "old-secret"},
         },
+        options={OPT_REMOTE_MCP_PROVIDERS: providers},
     )
 
     await _save(
