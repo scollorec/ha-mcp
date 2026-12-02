@@ -222,6 +222,8 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
 
 def parse_remote_mcp_providers(raw: str) -> list[dict[str, Any]]:
     """Parse and validate the non-secret remote-provider registry JSON."""
+    if not raw.strip():
+        return []
     try:
         value = json.loads(raw)
     except (TypeError, json.JSONDecodeError) as err:
@@ -287,7 +289,7 @@ def parse_remote_mcp_provider_secrets(raw: str) -> dict[str, str | None]:
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", key):
             raise ValueError("invalid_remote_mcp_provider_secrets")
         if secret is not None and (
-            not isinstance(secret, str) or "\\r" in secret or "\\n" in secret
+            not isinstance(secret, str) or "\r" in secret or "\n" in secret
         ):
             raise ValueError("invalid_remote_mcp_provider_secrets")
         secrets[key] = secret
