@@ -187,7 +187,7 @@ def remote_mcp_option_fields(
             OPT_REMOTE_MCP_PROVIDERS_JSON,
             description={
                 "suggested_value": suggested_values.get(
-                    OPT_REMOTE_MCP_PROVIDERS_JSON, "[]"
+                    OPT_REMOTE_MCP_PROVIDERS_JSON, ""
                 )
             },
         ): TextSelector(
@@ -230,8 +230,9 @@ def remote_mcp_option_fields(
 
 def normalize_remote_mcp_options(cleaned: dict[str, Any]) -> dict[str, Any]:
     """Normalize registry metadata and strip every credential input from options."""
-    if OPT_REMOTE_MCP_PROVIDERS_JSON in cleaned:
-        providers = parse_remote_mcp_providers(cleaned[OPT_REMOTE_MCP_PROVIDERS_JSON])
+    registry_value = str(cleaned.get(OPT_REMOTE_MCP_PROVIDERS_JSON, "") or "").strip()
+    if registry_value:
+        providers = parse_remote_mcp_providers(registry_value)
         cleaned[OPT_REMOTE_MCP_PROVIDERS_JSON] = json.dumps(
             providers, separators=(",", ":"), sort_keys=True
         )
@@ -239,6 +240,7 @@ def normalize_remote_mcp_options(cleaned: dict[str, Any]) -> dict[str, Any]:
         for key in (OPT_REMOTE_MCP_NAMESPACE, OPT_REMOTE_MCP_URL):
             cleaned.pop(key, None)
     else:
+        cleaned.pop(OPT_REMOTE_MCP_PROVIDERS_JSON, None)
         remote_url = str(cleaned.get(OPT_REMOTE_MCP_URL, "") or "").strip()
         if remote_url:
             cleaned[OPT_REMOTE_MCP_URL] = remote_url
@@ -276,8 +278,9 @@ def adopt_remote_mcp_token(
     data = dict(entry.data)
     changed = False
 
-    if OPT_REMOTE_MCP_PROVIDERS_JSON in user_input:
-        providers = parse_remote_mcp_providers(user_input[OPT_REMOTE_MCP_PROVIDERS_JSON])
+    registry_value = str(user_input.get(OPT_REMOTE_MCP_PROVIDERS_JSON, "") or "").strip()
+    if registry_value:
+        providers = parse_remote_mcp_providers(registry_value)
         valid_ids = {provider["id"] for provider in providers}
         current = data.get(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, {})
         credentials = dict(current) if isinstance(current, dict) else {}
@@ -346,7 +349,12 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
     """Return field errors for invalid registry, credentials or legacy settings."""
     if OPT_REMOTE_MCP_PROVIDERS_JSON in user_input:
         try:
-            providers = parse_remote_mcp_providers(user_input[OPT_REMOTE_MCP_PROVIDERS_JSON])
+            registry_value = str(
+                user_input.get(OPT_REMOTE_MCP_PROVIDERS_JSON, "") or ""
+            ).strip()
+            if not registry_value:
+                raise ValueError("invalid_remote_mcp_providers")
+            providers = parse_remote_mcp_providers(registry_value)
             credentials = _parse_provider_credentials(
                 user_input.get(OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON)
             )
