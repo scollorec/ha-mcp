@@ -57,7 +57,6 @@ def test_invalid_remote_mcp_namespace(namespace: str) -> None:
 def test_invalid_remote_mcp_endpoint(url: str) -> None:
     assert remote_mcp_config_error("remote", url) == "invalid_remote_mcp_url"
 
-
 def test_blank_endpoint_disables_upstream() -> None:
     assert remote_mcp_config_error("not a namespace", "") is None
 
@@ -76,7 +75,6 @@ def test_stitch_api_key_rejects_line_breaks(api_key: str) -> None:
     assert remote_mcp_form_errors({OPT_REMOTE_MCP_STITCH_API_KEY: api_key}) == {
         OPT_REMOTE_MCP_STITCH_API_KEY: "invalid_remote_mcp_api_key"
     }
-
 
 def test_provider_is_registered_under_namespace_and_uses_explicit_auth_only() -> None:
     mcp = Mock()
@@ -102,7 +100,6 @@ def test_provider_is_registered_under_namespace_and_uses_explicit_auth_only() ->
         assert transport.url == ENDPOINT
         assert transport.headers == {"Authorization": "Bearer upstream-secret"}
         assert proxy_client.call_args.kwargs == {"forward_incoming_headers": False}
-
 
 def test_stitch_api_key_is_sent_as_google_api_key_header() -> None:
     mcp = Mock()
@@ -153,7 +150,6 @@ def test_stitch_api_key_is_not_sent_to_another_endpoint(url: str) -> None:
         assert transport.headers == {"Authorization": "Bearer existing-bearer"}
         assert "X-Goog-Api-Key" not in transport.headers
 
-
 def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
     """Pass the Core config-entry identity to the embedded worker, not its URL."""
     config = remote_mcp_config_snapshot(
@@ -171,7 +167,6 @@ def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
         "fedora_workstation",
     )
 
-
 def test_explicit_empty_registry_does_not_fall_back_to_legacy_upstream() -> None:
     config = remote_mcp_config_snapshot(
         {
@@ -188,7 +183,6 @@ def test_explicit_empty_registry_does_not_fall_back_to_legacy_upstream() -> None
     assert config[0] == []
     assert config[1] == {}
 
-
 def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
     """The worker setup attaches the provider using only the existing entry ID."""
     mcp = Mock()
@@ -202,8 +196,6 @@ def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
     provider = mcp.add_provider.call_args.args[0]
     assert isinstance(provider, HomeAssistantCoreMCPProvider)
     assert mcp.add_provider.call_args.kwargs == {"namespace": "fedora_workstation"}
-
-
 
 def test_provider_registry_parses_stitch_and_multiple_independent_providers() -> None:
     providers = parse_remote_mcp_providers(
@@ -232,7 +224,6 @@ def test_provider_registry_rejects_invalid_configuration(registry: str) -> None:
     with pytest.raises(ValueError, match="invalid_remote_mcp_providers"):
         parse_remote_mcp_providers(registry)
 
-
 def test_provider_registry_snapshot_keeps_secrets_separate_from_metadata() -> None:
     registry = (
         '[{"id":"stitch","name":"Google Stitch",'
@@ -247,12 +238,9 @@ def test_provider_registry_snapshot_keeps_secrets_separate_from_metadata() -> No
     assert config[1] == {"stitch": "secret-value"}
     assert "secret-value" not in str(config[0])
 
-
 def test_registry_provider_api_key_header_is_configurable() -> None:
     mcp = Mock()
-    with patch(
-        "ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient"
-    ) as proxy_client:
+    with patch("ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient") as proxy_client:
         register_remote_mcp_upstream(
             mcp,
             namespace="design",
@@ -265,7 +253,6 @@ def test_registry_provider_api_key_header_is_configurable() -> None:
         provider.client_factory()
         transport = proxy_client.call_args.args[0]
         assert transport.headers == {"X-Workspace-Key": "design-secret"}
-
 
 def test_registry_registration_skips_disabled_and_isolates_provider_failures() -> None:
     mcp = Mock()
@@ -304,8 +291,6 @@ def test_registry_registration_skips_disabled_and_isolates_provider_failures() -
     mcp.add_provider.assert_called_once()
     assert mcp.add_provider.call_args.kwargs == {"namespace": "stitch"}
 
-
-
 def test_blank_registry_preserves_legacy_single_provider_settings() -> None:
     options = normalize_remote_mcp_options(
         {
@@ -318,7 +303,6 @@ def test_blank_registry_preserves_legacy_single_provider_settings() -> None:
     assert OPT_REMOTE_MCP_PROVIDERS_JSON not in options
     assert options[OPT_REMOTE_MCP_NAMESPACE] == "fedora"
     assert options[OPT_REMOTE_MCP_URL] == ENDPOINT
-
 
 def test_legacy_single_provider_snapshot_remains_compatible() -> None:
     providers, credentials, core_entry_id, core_namespace = remote_mcp_config_snapshot(
@@ -334,7 +318,6 @@ def test_legacy_single_provider_snapshot_remains_compatible() -> None:
     assert credentials == {"fedora": "fedora-secret"}
     assert core_entry_id == ""
     assert core_namespace == "remote"
-
 
 def test_legacy_stitch_api_key_snapshot_remains_compatible() -> None:
     providers, credentials, _, _ = remote_mcp_config_snapshot(

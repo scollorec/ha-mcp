@@ -7,6 +7,7 @@ through Core's options flow manager, with a real entry set up by Core.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -35,8 +36,8 @@ from custom_components.ha_mcp_tools.const import (
     OPT_PIP_SPEC,
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
-    OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS,
+    OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON,
     OPT_REMOTE_MCP_PROVIDERS_JSON,
@@ -84,14 +85,12 @@ def server(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """A reload sets the entry up again; no server starts."""
     return replace_server(monkeypatch)
 
-
 async def _save(
     hass: HomeAssistant, entry: MockConfigEntry, user_input: dict[str, Any]
 ) -> FlowResultDict:
     """Open the entry's options form and submit ``user_input``."""
     form = await start_options_flow(hass, entry)
     return await submit_options_step(hass, form["flow_id"], user_input)
-
 
 async def _loaded_entry(
     hass: HomeAssistant, server: SimpleNamespace, **data: Any
@@ -103,7 +102,6 @@ async def _loaded_entry(
     await hass.async_block_till_done()
     return entry
 
-
 async def test_an_unedited_entry_shows_the_default_callback_list(
     hass: HomeAssistant,
 ) -> None:
@@ -113,7 +111,6 @@ async def test_an_unedited_entry_shows_the_default_callback_list(
     shown = shown_value(schema_markers(form)[OPT_OAUTH_REDIRECT_ALLOWLIST])
     assert shown == list(DEFAULT_OAUTH_REDIRECT_ALLOWLIST)
 
-
 async def test_saving_stores_the_entered_callbacks(hass: HomeAssistant) -> None:
     """Callbacks are saved without the whitespace a paste brings."""
     entry = add_options_entry(hass)
@@ -122,7 +119,6 @@ async def test_saving_stores_the_entered_callbacks(hass: HomeAssistant) -> None:
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[OPT_OAUTH_REDIRECT_ALLOWLIST] == [CALLBACK]
-
 
 async def test_an_unusable_callback_blocks_the_save(hass: HomeAssistant) -> None:
     """A callback that is not loopback or https is refused and named."""
@@ -136,7 +132,6 @@ async def test_an_unusable_callback_blocks_the_save(hass: HomeAssistant) -> None
     assert placeholders(result)["invalid_callbacks"] == "http://not-loopback/cb"
     assert OPT_OAUTH_REDIRECT_ALLOWLIST not in entry.options
 
-
 async def test_more_callbacks_than_the_cap_block_the_save(hass: HomeAssistant) -> None:
     """The list is capped; one over the cap is refused."""
     entry = add_options_entry(hass)
@@ -147,7 +142,6 @@ async def test_more_callbacks_than_the_cap_block_the_save(hass: HomeAssistant) -
     assert result["errors"] == {
         OPT_OAUTH_REDIRECT_ALLOWLIST: "too_many_oauth_callbacks"
     }
-
 
 async def test_saving_the_untouched_default_keeps_following_it(
     hass: HomeAssistant,
@@ -163,7 +157,6 @@ async def test_saving_the_untouched_default_keeps_following_it(
 
     assert OPT_OAUTH_REDIRECT_ALLOWLIST not in entry.options
 
-
 async def test_removing_every_callback_sticks(hass: HomeAssistant) -> None:
     """Home Assistant's frontend omits an emptied optional field; that is a clear."""
     entry = add_options_entry(hass, options={OPT_OAUTH_REDIRECT_ALLOWLIST: [CALLBACK]})
@@ -171,7 +164,6 @@ async def test_removing_every_callback_sticks(hass: HomeAssistant) -> None:
     await _save(hass, entry, {})
 
     assert entry.options[OPT_OAUTH_REDIRECT_ALLOWLIST] == []
-
 
 async def test_selected_core_mcp_connection_is_saved_with_normalized_namespace(
     hass: HomeAssistant,
@@ -193,7 +185,6 @@ async def test_selected_core_mcp_connection_is_saved_with_normalized_namespace(
     assert entry.options[OPT_CORE_MCP_ENTRY_ID] == core_entry.entry_id
     assert entry.options[OPT_CORE_MCP_NAMESPACE] == "fedora_workstation"
 
-
 async def test_core_mcp_connection_selection_can_be_disabled(
     hass: HomeAssistant,
 ) -> None:
@@ -212,7 +203,6 @@ async def test_core_mcp_connection_selection_can_be_disabled(
 
     assert OPT_CORE_MCP_ENTRY_ID not in entry.options
     assert OPT_CORE_MCP_NAMESPACE not in entry.options
-
 
 async def test_core_mcp_selection_rejects_non_mcp_entries(
     hass: HomeAssistant,
@@ -233,7 +223,6 @@ async def test_core_mcp_selection_rejects_non_mcp_entries(
 
     assert result["errors"] == {OPT_CORE_MCP_ENTRY_ID: "invalid_core_mcp_entry"}
 
-
 async def test_remote_mcp_upstream_settings_are_saved(
     hass: HomeAssistant,
 ) -> None:
@@ -248,7 +237,6 @@ async def test_remote_mcp_upstream_settings_are_saved(
     assert entry.options[OPT_REMOTE_MCP_NAMESPACE] == "fedora"
     assert entry.options[OPT_REMOTE_MCP_URL] == REMOTE_MCP_URL
 
-
 async def test_remote_mcp_bearer_token_is_stored_outside_options(
     hass: HomeAssistant,
 ) -> None:
@@ -261,7 +249,6 @@ async def test_remote_mcp_bearer_token_is_stored_outside_options(
     assert OPT_REMOTE_MCP_BEARER_TOKEN not in entry.options
     assert token not in str(entry.options)
 
-
 async def test_stitch_api_key_is_stored_outside_options(
     hass: HomeAssistant,
 ) -> None:
@@ -273,7 +260,6 @@ async def test_stitch_api_key_is_stored_outside_options(
     assert entry.data[DATA_REMOTE_MCP_STITCH_API_KEY] == api_key
     assert OPT_REMOTE_MCP_STITCH_API_KEY not in entry.options
     assert api_key not in str(entry.options)
-
 
 async def test_saving_stitch_api_key_preserves_existing_remote_bearer_token(
     hass: HomeAssistant,
@@ -291,7 +277,6 @@ async def test_saving_stitch_api_key_preserves_existing_remote_bearer_token(
     assert entry.data[DATA_REMOTE_MCP_BEARER_TOKEN] == "existing-upstream-bearer"
     assert entry.data[DATA_REMOTE_MCP_STITCH_API_KEY] == "new-stitch-key"
 
-
 async def test_stitch_api_key_can_be_cleared(
     hass: HomeAssistant,
 ) -> None:
@@ -307,7 +292,6 @@ async def test_stitch_api_key_can_be_cleared(
 
     assert DATA_REMOTE_MCP_STITCH_API_KEY not in entry.data
 
-
 async def test_remote_mcp_token_can_be_cleared(
     hass: HomeAssistant,
 ) -> None:
@@ -319,7 +303,6 @@ async def test_remote_mcp_token_can_be_cleared(
     await _save(hass, entry, {OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN: True})
 
     assert DATA_REMOTE_MCP_BEARER_TOKEN not in entry.data
-
 
 async def test_configuring_remote_mcp_upstream_restarts_the_server(
     hass: HomeAssistant, server: SimpleNamespace
@@ -336,7 +319,6 @@ async def test_configuring_remote_mcp_upstream_restarts_the_server(
 
     assert server.bring_up.await_count == started + 1
 
-
 async def test_remote_mcp_token_only_save_restarts_the_server(
     hass: HomeAssistant, server: SimpleNamespace
 ) -> None:
@@ -348,7 +330,6 @@ async def test_remote_mcp_token_only_save_restarts_the_server(
 
     assert entry.data[DATA_REMOTE_MCP_BEARER_TOKEN] == "upstream-secret"
     assert server.bring_up.await_count == started + 1
-
 
 async def test_invalid_remote_mcp_namespace_is_rejected(
     hass: HomeAssistant,
@@ -365,7 +346,6 @@ async def test_invalid_remote_mcp_namespace_is_rejected(
         OPT_REMOTE_MCP_NAMESPACE: "invalid_remote_mcp_namespace"
     }
 
-
 async def test_invalid_remote_mcp_url_is_rejected(
     hass: HomeAssistant,
 ) -> None:
@@ -378,7 +358,6 @@ async def test_invalid_remote_mcp_url_is_rejected(
     )
 
     assert result["errors"] == {OPT_REMOTE_MCP_URL: "invalid_remote_mcp_url"}
-
 
 async def test_a_save_that_changes_only_the_callbacks_needs_no_reload(
     hass: HomeAssistant, server: SimpleNamespace
@@ -397,7 +376,6 @@ async def test_a_save_that_changes_only_the_callbacks_needs_no_reload(
     await hass.async_block_till_done()
     assert server.bring_up.await_count == started + 1
 
-
 async def test_the_allow_any_switch_saves_without_a_reload(
     hass: HomeAssistant, server: SimpleNamespace
 ) -> None:
@@ -414,7 +392,6 @@ async def test_the_allow_any_switch_saves_without_a_reload(
 
 # --- the administrator token (#2427) ---------------------------------------------
 
-
 async def test_the_login_fields_never_offer_a_saved_login(hass: HomeAssistant) -> None:
     """A browser would autofill the administrator's own saved login, which must
     never go there; a filled login also switches the server's account."""
@@ -423,7 +400,6 @@ async def test_the_login_fields_never_offer_a_saved_login(hass: HomeAssistant) -
     fields = schema_validators(form)
     assert fields[ADMIN_USERNAME].config["autocomplete"] == "off"
     assert fields[ADMIN_PASSWORD].config["autocomplete"] == "new-password"
-
 
 async def test_the_stored_token_is_never_shown(hass: HomeAssistant) -> None:
     """The replacement field opens empty whatever the entry holds."""
@@ -436,7 +412,6 @@ async def test_the_stored_token_is_never_shown(hass: HomeAssistant) -> None:
     marker = schema_markers(form)[OPT_ADMIN_TOKEN_REPLACEMENT]
     assert not (marker.description or {}).get("suggested_value")
     assert "secret" not in str([m.description for m in schema_markers(form).values()])
-
 
 async def test_a_working_token_goes_into_the_entry_data_not_the_options(
     hass: HomeAssistant, hass_admin_user: User
@@ -453,7 +428,6 @@ async def test_a_working_token_goes_into_the_entry_data_not_the_options(
     assert entry.data[DATA_ADMIN_TOKEN] == token
     assert entry.data[DATA_WEBHOOK_ID] == "w"
 
-
 async def test_a_token_only_save_restarts_the_server_with_it(
     hass: HomeAssistant, server: SimpleNamespace, hass_admin_user: User
 ) -> None:
@@ -467,7 +441,6 @@ async def test_a_token_only_save_restarts_the_server_with_it(
 
     assert entry.data[DATA_ADMIN_TOKEN] == token
     assert server.bring_up.await_count == started + 1
-
 
 async def test_a_save_that_changes_options_restarts_the_server_once(
     hass: HomeAssistant, server: SimpleNamespace, hass_admin_user: User
@@ -487,7 +460,6 @@ async def test_a_save_that_changes_options_restarts_the_server_once(
 
     assert server.bring_up.await_count == started + 1
 
-
 async def test_an_unusable_token_blocks_the_save(
     hass: HomeAssistant, hass_read_only_user: User
 ) -> None:
@@ -503,7 +475,6 @@ async def test_an_unusable_token_blocks_the_save(
     assert result["errors"] == {OPT_ADMIN_TOKEN_REPLACEMENT: "token_not_admin"}
     assert dict(entry.data) == before
     assert entry.options[OPT_PIP_SPEC] == "ha-mcp==1.0"
-
 
 async def test_an_accounts_login_switches_the_server_and_is_never_stored(
     hass: HomeAssistant, local_auth: HassAuthProvider
@@ -529,7 +500,6 @@ async def test_an_accounts_login_switches_the_server_and_is_never_stored(
     # turn up by chance in the generated ids and tokens.
     assert password not in str(entry.data) + str(entry.options)
 
-
 async def test_leaving_the_token_empty_keeps_the_current_one(
     hass: HomeAssistant,
 ) -> None:
@@ -554,19 +524,16 @@ MINTED = {
 }
 CREDENTIALS = "Client ID: hamcp-abc\nClient Secret: s3cr3t"
 
-
 async def _creds_hint(hass: HomeAssistant, **options: Any) -> str:
     """What the form shows under the OAuth credentials, for the minted entry."""
     form = await open_options_form(hass, data=MINTED, options=options)
     return placeholders(form)["oauth_creds"]
-
 
 async def test_other_modes_point_at_the_mode_selector(hass: HomeAssistant) -> None:
     """Credentials left from an earlier legacy period stay hidden in another mode."""
     hint = await _creds_hint(hass, **{OPT_WEBHOOK_AUTH: WEBHOOK_AUTH_NONE})
 
     assert hint == STRINGS_COMMON["oauth_select_legacy_mode"]
-
 
 async def test_legacy_mode_before_minting_says_they_appear_after_start(
     hass: HomeAssistant,
@@ -577,7 +544,6 @@ async def test_legacy_mode_before_minting_says_they_appear_after_start(
     )
 
     assert placeholders(form)["oauth_creds"] == STRINGS_COMMON["oauth_creds_pending"]
-
 
 async def test_credentials_the_views_serve_show_without_a_caveat(
     hass: HomeAssistant,
@@ -592,7 +558,6 @@ async def test_credentials_the_views_serve_show_without_a_caveat(
     )
 
     assert await _creds_hint(hass, **LEGACY_OPTIONS) == CREDENTIALS
-
 
 async def test_a_first_enable_mid_session_carries_the_not_serving_caveat(
     hass: HomeAssistant,
@@ -609,7 +574,6 @@ async def test_a_first_enable_mid_session_carries_the_not_serving_caveat(
     hint = await _creds_hint(hass, **LEGACY_OPTIONS)
 
     assert hint == f"{CREDENTIALS}\n{STRINGS_COMMON['oauth_not_serving']}"
-
 
 async def test_a_rotation_waits_for_the_restart_and_says_so(
     hass: HomeAssistant,
@@ -642,7 +606,6 @@ def _write_server_dist(site: Path, name: str, version: str) -> None:
     )
     (dist_info / "top_level.txt").write_text("ha_mcp\n", encoding="utf-8")
 
-
 async def test_the_version_line_reads_the_override_not_the_server_beside_it(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -662,8 +625,6 @@ async def test_the_version_line_reads_the_override_not_the_server_beside_it(
         in placeholders(overridden)["versions"]
     )
     assert "5.5.5" not in placeholders(paired)["versions"]
-
-
 
 async def test_multi_provider_registry_and_credentials_are_saved_separately(
     hass: HomeAssistant,
@@ -694,7 +655,6 @@ async def test_multi_provider_registry_and_credentials_are_saved_separately(
     assert entry.data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {"stitch": secret}
     assert OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON not in entry.options
 
-
 async def test_provider_registry_survives_partial_options_submission(
     hass: HomeAssistant,
 ) -> None:
@@ -711,8 +671,9 @@ async def test_provider_registry_survives_partial_options_submission(
     result = await _save(hass, entry, {OPT_SERVER_PORT: 9585})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options[OPT_REMOTE_MCP_PROVIDERS_JSON] == providers
-
+    assert json.loads(entry.options[OPT_REMOTE_MCP_PROVIDERS_JSON]) == json.loads(
+        providers
+    )
 
 async def test_provider_secret_can_be_cleared_without_exposing_it(
     hass: HomeAssistant,
@@ -743,8 +704,6 @@ async def test_provider_secret_can_be_cleared_without_exposing_it(
 
     assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in entry.data
 
-
-
 async def test_changing_provider_auth_to_none_removes_stored_credential(
     hass: HomeAssistant,
 ) -> None:
@@ -771,8 +730,6 @@ async def test_changing_provider_auth_to_none_removes_stored_credential(
     await _save(hass, entry, {OPT_REMOTE_MCP_PROVIDERS_JSON: updated_registry})
 
     assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in entry.data
-
-
 
 async def test_clearing_provider_registry_removes_its_stored_credentials(
     hass: HomeAssistant,

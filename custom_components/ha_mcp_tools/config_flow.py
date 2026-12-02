@@ -89,7 +89,6 @@ from .const import (
     OPT_OAUTH_CLIENT_SECRET,
     OPT_OAUTH_REGENERATE,
     OPT_PIP_SPEC,
-    OPT_REMOTE_MCP_PROVIDERS_JSON,
     OPT_REGENERATE_SECRETS,
     OPT_SECRET_PATH_OVERRIDE,
     OPT_SERVER_PORT,
@@ -115,8 +114,8 @@ from .oauth_redirect_allowlist import (
 )
 from .remote_mcp import (
     adopt_remote_mcp_token,
-    remote_mcp_submission_errors,
     remote_mcp_option_fields,
+    remote_mcp_submission_errors,
 )
 from .server_options import normalize_server_options
 from .server_pin import server_pins
