@@ -21,6 +21,7 @@ from custom_components.ha_mcp_tools.remote_mcp import (
     remote_mcp_config_error,
     remote_mcp_config_snapshot,
     remote_mcp_form_errors,
+    normalize_remote_mcp_options,
 )
 from ha_mcp._vendor.fastmcp.server.providers.proxy import ProxyProvider
 from ha_mcp.providers.home_assistant_core import HomeAssistantCoreMCPProvider
@@ -299,3 +300,76 @@ def test_registry_registration_skips_disabled_and_isolates_provider_failures() -
         )
     mcp.add_provider.assert_called_once()
     assert mcp.add_provider.call_args.kwargs == {"namespace": "stitch"}
+
+
+
+def test_blank_registry_preserves_legacy_single_provider_settings() -> None:
+    options = normalize_remote_mcp_options(
+        {
+            OPT_REMOTE_MCP_PROVIDERS_JSON: "",
+            "remote_mcp_namespace": "fedora",
+            "remote_mcp_url": ENDPOINT,
+        }
+    )
+
+    assert OPT_REMOTE_MCP_PROVIDERS_JSON not in options
+    assert options["remote_mcp_namespace"] == "fedora"
+    assert options["remote_mcp_url"] == ENDPOINT
+
+
+def test_legacy_single_provider_snapshot_remains_compatible() -> None:
+    from custom_components.ha_mcp_tools.const import (
+        DATA_REMOTE_MCP_BEARER_TOKEN,
+        OPT_REMOTE_MCP_NAMESPACE,
+        OPT_REMOTE_MCP_URL,
+    )
+
+    providers, credentials, core_entry_id, core_namespace = remote_mcp_config_snapshot(
+        {
+            OPT_REMOTE_MCP_NAMESPACE: "fedora",
+            OPT_REMOTE_MCP_URL: ENDPOINT,
+        },
+        {DATA_REMOTE_MCP_BEARER_TOKEN: "fedora-secret"},
+    )
+
+    assert providers[0]["id"] == "fedora"
+    assert providers[0]["auth_type"] == "bearer"
+    assert credentials == {"fedora": "fedora-secret"}
+    assert core_entry_id == ""
+    assert core_namespace == "remote"
+
+
+def test_legacy_stitch_api_key_snapshot_remains_compatible() -> None:
+    from custom_components.ha_mcp_tools.const import OPT_REMOTE_MCP_NAMESPACE, OPT_REMOTE_MCP_URL
+
+    providers, credentials, _, _ = remote_mcp_config_snapshot(
+        {
+            OPT_REMOTE_MCP_NAMESPACE: "stitch",
+            OPT_REMOTE_MCP_URL: "https://stitch.googleapis.com/mcp",
+        },
+        {DATA_REMOTE_MCP_STITCH_API_KEY: "stitch-secret"},
+    )
+
+    assert providers[0]["auth_type"] == "stitch_api_key"
+    assert credentials == {"stitch": "stitch-secret"}
+
+
+@pytest.mark.parametrize(
+    ("url", "auth_type"),
+    [
+        (ENDPOINT, "bearer"),
+        ("https://stitch.googleapis.com/mcp", "stitch_api_key"),
+    ],
+)
+def test_provider_runtime_rejects_newlines_in_credentials(
+    url: str, auth_type: str
+) -> None:
+    mcp = Mock()
+    with pytest.raises(ValueError, match="invalid_remote_mcp_credential"):
+        register_remote_mcp_upstream(
+            mcp,
+            namespace="provider",
+            url=url,
+            auth_type=auth_type,
+            credential="secret\nInjected: value",
+        )
