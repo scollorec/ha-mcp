@@ -162,10 +162,27 @@ def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
 
     assert config == (
         [],
-        {"stitch": "stitch-secret"},
+        {},
         "fedora-entry",
         "fedora_workstation",
     )
+
+
+def test_explicit_empty_registry_does_not_fall_back_to_legacy_upstream() -> None:
+    config = remote_mcp_config_snapshot(
+        {
+            OPT_REMOTE_MCP_PROVIDERS_JSON: "[]",
+            OPT_REMOTE_MCP_URL: "https://stitch.googleapis.com/mcp",
+            OPT_REMOTE_MCP_NAMESPACE: "stitch",
+        },
+        {
+            DATA_REMOTE_MCP_STITCH_API_KEY: "legacy-stitch-key",
+            DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {},
+        },
+    )
+
+    assert config[0] == []
+    assert config[1] == {}
 
 
 def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
