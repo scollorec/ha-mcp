@@ -326,3 +326,19 @@ def test_empty_but_configured_registry_does_not_reactivate_legacy_upstream() -> 
     )
 
     mcp.add_provider.assert_not_called()
+
+
+def test_provider_registry_rejects_collision_with_core_namespace() -> None:
+    errors = provider_registry_form_errors(
+        {
+            OPT_REMOTE_MCP_PROVIDERS: (
+                '[{"id":"stitch","name":"Google Stitch",'
+                '"url":"https://stitch.googleapis.com/mcp",'
+                '"namespace":"remote","auth":"google_api_key"}]'
+            ),
+            OPT_CORE_MCP_ENTRY_ID: "existing-core-entry",
+            OPT_CORE_MCP_NAMESPACE: "remote",
+        }
+    )
+
+    assert errors == {OPT_REMOTE_MCP_PROVIDERS: "remote_mcp_namespace_conflict"}
