@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
 from custom_components.ha_mcp_tools.const import (
-    DATA_REMOTE_MCP_PROVIDER_SECRETS,
     DATA_REMOTE_MCP_STITCH_API_KEY,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
