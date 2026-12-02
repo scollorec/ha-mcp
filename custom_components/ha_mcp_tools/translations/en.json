@@ -59,6 +59,7 @@
             "invalid_remote_mcp_url": "Enter an http:// or https:// MCP endpoint URL without embedded credentials or a fragment.",
             "invalid_remote_mcp_api_key": "Stitch API keys must not contain carriage returns or newline characters.",
             "invalid_remote_mcp_providers": "Enter a valid JSON array of providers with unique IDs and namespaces, valid endpoint URLs, and supported authentication types.",
+            "remote_mcp_namespace_conflict": "Each remote provider must use a namespace different from the selected Home Assistant Core MCP connection.",
             "invalid_remote_mcp_provider_secrets": "Enter a JSON object of credentials keyed by configured provider ID. Credentials must not contain newline characters.",
             "invalid_core_mcp_entry": "Choose an MCP connection configured in Home Assistant.",
             "invalid_core_mcp_namespace": "Use 1-32 lowercase letters, digits or underscores; start with a letter."
