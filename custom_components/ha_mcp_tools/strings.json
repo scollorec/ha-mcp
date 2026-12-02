@@ -58,6 +58,8 @@
             "invalid_remote_mcp_namespace": "Use 1-32 lowercase letters, digits or underscores; start with a letter.",
             "invalid_remote_mcp_url": "Enter an http:// or https:// MCP endpoint URL without embedded credentials or a fragment.",
             "invalid_remote_mcp_api_key": "Stitch API keys must not contain carriage returns or newline characters.",
+            "invalid_remote_mcp_providers": "Enter a valid JSON array of providers with unique IDs and namespaces, valid endpoint URLs, and supported authentication types.",
+            "invalid_remote_mcp_provider_secrets": "Enter a JSON object of credentials keyed by configured provider ID. Credentials must not contain newline characters.",
             "invalid_core_mcp_entry": "Choose an MCP connection configured in Home Assistant.",
             "invalid_core_mcp_namespace": "Use 1-32 lowercase letters, digits or underscores; start with a letter."
         },
@@ -107,6 +109,8 @@
                     "remote_mcp_clear_bearer_token": "Remove stored remote MCP bearer token",
                     "remote_mcp_stitch_api_key": "Stitch API key (optional)",
                     "remote_mcp_clear_stitch_api_key": "Remove stored Stitch API key",
+                    "remote_mcp_providers": "Remote MCP providers (JSON)",
+                    "remote_mcp_provider_secrets": "Remote MCP provider credentials (JSON, password)",
                     "core_mcp_entry_id": "Existing Home Assistant MCP connection",
                     "core_mcp_namespace": "Home Assistant MCP namespace"
                 },
@@ -135,11 +139,13 @@
                     "admin_password": "Used once, to create the token. Never your own password.",
                     "oauth_allow_any_callback": "Only used while Authentication mode is the secret webhook URL. Accepts an OAuth sign-in to any https:// callback, or http:// on 127.0.0.1, [::1] or localhost, instead of only the list above, so you never need to add a client. The cost: your Home Assistant address then forwards a crafted sign-in link to any website it names, which a phishing link can use to look like it comes from your Home Assistant. Takes effect without a restart.",
                     "remote_mcp_namespace": "Prefix applied to every proxied tool and prompt from this upstream. Use a short lowercase name such as fedora; tools then appear as fedora_network_interfaces. Leave the endpoint URL empty to disable the upstream.",
-                    "remote_mcp_url": "Streamable HTTP MCP endpoint, for example http://192.168.1.55:8765/mcp. The upstream is contacted when its tools are listed or called, not during HA-MCP startup. Only configure trusted endpoints reachable from this Home Assistant machine.",
+                    "remote_mcp_url": "Legacy single remote MCP endpoint. Prefer Remote MCP providers (JSON) for multiple independent providers. Leave empty when using the registry. Only configure trusted endpoints reachable from this Home Assistant machine.",
                     "remote_mcp_bearer_token": "Optional Bearer credential for the remote MCP server. Leave empty to keep the currently stored token. It is stored separately from options and is never shown again.",
                     "remote_mcp_clear_bearer_token": "Remove the previously stored remote MCP Bearer credential. A newly entered token takes precedence.",
                     "remote_mcp_stitch_api_key": "Google Stitch API key. Stored in entry data, not options; leave empty to keep the existing key.",
                     "remote_mcp_clear_stitch_api_key": "Remove the stored Google Stitch API key. A newly entered key takes precedence.",
+                    "remote_mcp_providers": "Configure up to 10 independent remote MCP providers as a JSON array. Each object uses id, name, url, namespace, auth (none, bearer or google_api_key) and enabled. Example: [{\"id\":\"stitch\",\"name\":\"Google Stitch\",\"url\":\"https://stitch.googleapis.com/mcp\",\"namespace\":\"stitch\",\"auth\":\"google_api_key\",\"enabled\":true}]. Use this registry for Stitch and other downstream MCP servers; when non-empty it takes precedence over the legacy single-upstream fields.",
+                    "remote_mcp_provider_secrets": "Enter credentials as a JSON object keyed by provider ID, for example {\"stitch\":\"PASTE_STITCH_API_KEY\"}. Stored securely in config-entry data, never in options. Leave empty to keep existing credentials; use null for a provider ID to clear its stored credential.",
                     "core_mcp_entry_id": "Select an MCP connection already configured in Home Assistant. HA-MCP reuses Home Assistant Core's endpoint and authentication; no second URL or token is stored.",
                     "core_mcp_namespace": "Prefix the selected connection's tools so they remain distinct from HA-MCP's own tools."
                 }
