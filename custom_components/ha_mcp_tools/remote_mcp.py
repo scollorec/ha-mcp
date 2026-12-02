@@ -320,6 +320,16 @@ def provider_registry_form_errors(user_input: Mapping[str, Any]) -> dict[str, st
             return {
                 OPT_REMOTE_MCP_PROVIDER_SECRETS: "invalid_remote_mcp_provider_secrets"
             }
+    core_entry_id = str(user_input.get(OPT_CORE_MCP_ENTRY_ID, "") or "").strip()
+    core_namespace = (
+        str(user_input.get(OPT_CORE_MCP_NAMESPACE, "remote") or "remote")
+        .strip()
+        .lower()
+    )
+    if core_entry_id and core_namespace in {
+        provider["namespace"] for provider in providers
+    }:
+        return {OPT_REMOTE_MCP_PROVIDERS: "remote_mcp_namespace_conflict"}
     return {}
 
 
