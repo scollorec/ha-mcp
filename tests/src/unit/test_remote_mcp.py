@@ -7,12 +7,15 @@ from unittest.mock import Mock, patch
 import pytest
 
 from custom_components.ha_mcp_tools.const import (
+    DATA_REMOTE_MCP_PROVIDER_CREDENTIALS,
     DATA_REMOTE_MCP_STITCH_API_KEY,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_PROVIDERS_JSON,
     OPT_REMOTE_MCP_STITCH_API_KEY,
 )
 from custom_components.ha_mcp_tools.remote_mcp import (
+    parse_remote_mcp_providers,
     register_remote_mcp_if_configured,
     register_remote_mcp_upstream,
     remote_mcp_config_error,
@@ -158,10 +161,8 @@ def test_core_mcp_selection_is_included_in_worker_snapshot() -> None:
     )
 
     assert config == (
-        "remote",
-        "",
-        "",
-        "stitch-secret",
+        [],
+        {"stitch": "stitch-secret"},
         "fedora-entry",
         "fedora_workstation",
     )
@@ -173,10 +174,111 @@ def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
 
     register_remote_mcp_if_configured(
         mcp,
-        ("remote", "", "", "", "fedora-entry", "fedora_workstation"),
+        ([], {}, "fedora-entry", "fedora_workstation"),
     )
 
     mcp.add_provider.assert_called_once()
     provider = mcp.add_provider.call_args.args[0]
     assert isinstance(provider, HomeAssistantCoreMCPProvider)
     assert mcp.add_provider.call_args.kwargs == {"namespace": "fedora_workstation"}
+
+
+
+def test_provider_registry_parses_stitch_and_multiple_independent_providers() -> None:
+    providers = parse_remote_mcp_providers(
+        """[
+          {"id":"stitch","name":"Google Stitch","url":"https://stitch.googleapis.com/mcp",
+           "namespace":"stitch","auth_type":"stitch_api_key","enabled":true},
+          {"id":"fedora","name":"Fedora workstation","url":"http://192.168.1.55:8765/mcp",
+           "namespace":"fedora","auth_type":"bearer","enabled":true}
+        ]"""
+    )
+    assert [provider["id"] for provider in providers] == ["stitch", "fedora"]
+
+
+@pytest.mark.parametrize(
+    "registry",
+    [
+        "not-json",
+        "{}",
+        '[{"id":"Stitch","name":"Stitch","url":"https://stitch.googleapis.com/mcp","namespace":"stitch"}]',
+        '[{"id":"one","name":"One","url":"https://example.com/mcp","namespace":"same"},{"id":"two","name":"Two","url":"https://example.net/mcp","namespace":"same"}]',
+        '[{"id":"stitch","name":"Stitch","url":"https://example.com/mcp","namespace":"stitch","auth_type":"stitch_api_key"}]',
+        '[{"id":"one","name":"One","url":"https://example.com/mcp","namespace":"one","auth_type":"api_key","auth_header":"Bad Header"}]',
+    ],
+)
+def test_provider_registry_rejects_invalid_configuration(registry: str) -> None:
+    with pytest.raises(ValueError, match="invalid_remote_mcp_providers"):
+        parse_remote_mcp_providers(registry)
+
+
+def test_provider_registry_snapshot_keeps_secrets_separate_from_metadata() -> None:
+    registry = (
+        '[{"id":"stitch","name":"Google Stitch",'
+        '"url":"https://stitch.googleapis.com/mcp","namespace":"stitch",'
+        '"auth_type":"stitch_api_key","enabled":true}]'
+    )
+    config = remote_mcp_config_snapshot(
+        {OPT_REMOTE_MCP_PROVIDERS_JSON: registry},
+        {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "secret-value"}},
+    )
+    assert config[0][0]["id"] == "stitch"
+    assert config[1] == {"stitch": "secret-value"}
+    assert "secret-value" not in str(config[0])
+
+
+def test_registry_provider_api_key_header_is_configurable() -> None:
+    mcp = Mock()
+    with patch(
+        "ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient"
+    ) as proxy_client:
+        register_remote_mcp_upstream(
+            mcp,
+            namespace="design",
+            url="https://design.example/mcp",
+            auth_type="api_key",
+            credential="design-secret",
+            auth_header="X-Workspace-Key",
+        )
+        provider = mcp.add_provider.call_args.args[0]
+        provider.client_factory()
+        transport = proxy_client.call_args.args[0]
+        assert transport.headers == {"X-Workspace-Key": "design-secret"}
+
+
+def test_registry_registration_skips_disabled_and_isolates_provider_failures() -> None:
+    mcp = Mock()
+    providers = [
+        {
+            "id": "broken",
+            "name": "Broken provider",
+            "url": "https://broken.example/mcp",
+            "namespace": "broken",
+            "auth_type": "invalid",
+            "enabled": True,
+        },
+        {
+            "id": "disabled",
+            "name": "Disabled provider",
+            "url": "https://disabled.example/mcp",
+            "namespace": "disabled",
+            "auth_type": "none",
+            "enabled": False,
+        },
+        {
+            "id": "stitch",
+            "name": "Google Stitch",
+            "url": "https://stitch.googleapis.com/mcp",
+            "namespace": "stitch",
+            "auth_type": "stitch_api_key",
+            "enabled": True,
+        },
+    ]
+    with patch(
+        "ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient"
+    ):
+        register_remote_mcp_if_configured(
+            mcp, (providers, {"stitch": "stitch-secret"}, "", "remote")
+        )
+    mcp.add_provider.assert_called_once()
+    assert mcp.add_provider.call_args.kwargs == {"namespace": "stitch"}
