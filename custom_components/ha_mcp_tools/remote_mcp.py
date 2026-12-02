@@ -281,7 +281,14 @@ def adopt_remote_mcp_token(
         valid_ids = {provider["id"] for provider in providers}
         current = data.get(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, {})
         credentials = dict(current) if isinstance(current, dict) else {}
-        credentials = {key: value for key, value in credentials.items() if key in valid_ids}
+        valid_auth_ids = {
+            provider["id"]
+            for provider in providers
+            if provider["auth_type"] != AUTH_NONE
+        }
+        credentials = {
+            key: value for key, value in credentials.items() if key in valid_auth_ids
+        }
         for provider_id in str(
             user_input.get(OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS, "") or ""
         ).split(","):
@@ -422,18 +429,18 @@ def remote_mcp_config_snapshot(
     namespace = str(options.get(OPT_REMOTE_MCP_NAMESPACE, "remote") or "remote").strip().lower()
     bearer = str(data.get(DATA_REMOTE_MCP_BEARER_TOKEN, "") or "")
     stitch_key = str(data.get(DATA_REMOTE_MCP_STITCH_API_KEY, "") or "")
-    providers: list[dict[str, Any]] = []
-    credentials: dict[str, str] = {}
+    legacy_providers: list[dict[str, Any]] = []
+    legacy_credentials: dict[str, str] = {}
     if url:
         parsed = urlsplit(url)
         provider_id = re.sub(r"[^a-z0-9_-]", "-", namespace)[:48] or "legacy"
         auth_type = AUTH_BEARER if bearer else AUTH_NONE
         if stitch_key and parsed.scheme == "https" and parsed.hostname == "stitch.googleapis.com":
             auth_type = AUTH_STITCH_API_KEY
-            credentials[provider_id] = stitch_key
+            legacy_credentials[provider_id] = stitch_key
         elif bearer:
-            credentials[provider_id] = bearer
-        providers.append(
+            legacy_credentials[provider_id] = bearer
+        legacy_providers.append(
             {
                 "id": provider_id,
                 "name": namespace.replace("_", " ").title(),
@@ -443,7 +450,7 @@ def remote_mcp_config_snapshot(
                 "enabled": True,
             }
         )
-    return providers, credentials, core_entry_id, core_namespace
+    return legacy_providers, legacy_credentials, core_entry_id, core_namespace
 
 
 def register_remote_mcp_upstream(
@@ -492,6 +499,8 @@ def register_remote_mcp_upstream(
         headers = None
     elif not secret:
         raise ValueError("missing_remote_mcp_credential")
+    elif "\\r" in secret or "\\n" in secret:
+        raise ValueError("invalid_remote_mcp_credential")
     elif provider_auth == AUTH_BEARER:
         headers = {"Authorization": f"Bearer {secret}"}
     elif provider_auth == AUTH_API_KEY:
