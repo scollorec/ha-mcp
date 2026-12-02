@@ -278,7 +278,17 @@ def adopt_remote_mcp_token(
     changed = False
 
     registry_value = str(user_input.get(OPT_REMOTE_MCP_PROVIDERS_JSON, "") or "").strip()
-    if registry_value:
+    registry_cleared = (
+        not registry_value
+        and OPT_REMOTE_MCP_PROVIDERS_JSON in user_input
+        and OPT_REMOTE_MCP_PROVIDERS_JSON in entry.options
+    )
+    if registry_cleared:
+        data.pop(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, None)
+        data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
+        data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
+        changed = data != entry.data
+    elif registry_value:
         providers = parse_remote_mcp_providers(registry_value)
         valid_ids = {provider["id"] for provider in providers}
         current = data.get(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, {})
