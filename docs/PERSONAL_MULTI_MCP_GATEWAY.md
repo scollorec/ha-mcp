@@ -86,6 +86,8 @@ The feature branch `feat/multi-mcp-provider-registry` builds on the Stitch API-k
 
 The registry currently uses JSON fields in the HA-MCP Server options form. This is intentionally a low-risk first implementation to enable Stitch quickly while keeping the provider model extensible; a dedicated provider editor can be added later without changing the runtime registry shape.
 
+Leave the registry field untouched when editing unrelated settings; HA-MCP preserves the stored value if Home Assistant omits that optional field from the form submission. Use an explicit `[]` to disable all remote providers. Credentials for removed providers (or providers switched to `auth_type: "none"`) are deleted from config-entry data.
+
 ## Live Home Assistant state at last inspection
 
 On 2 December 2026, the connected Home Assistant instance reported:
