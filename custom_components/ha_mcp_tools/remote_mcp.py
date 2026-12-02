@@ -75,7 +75,6 @@ def remote_mcp_option_fields(
         vol.Optional(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, default=False): bool,
         vol.Optional(
             OPT_REMOTE_MCP_PROVIDERS,
-            default=str(form_values.get(OPT_REMOTE_MCP_PROVIDERS, "") or ""),
             description={
                 "suggested_value": suggested_values.get(OPT_REMOTE_MCP_PROVIDERS, "")
             },
@@ -326,7 +325,17 @@ def provider_registry_form_errors(user_input: Mapping[str, Any]) -> dict[str, st
 
 def remote_mcp_config_snapshot(
     options: Mapping[str, Any], data: Mapping[str, Any]
-) -> tuple[str, str, str, str, str, str, list[dict[str, Any]], dict[str, str]]:
+) -> tuple[
+    str,
+    str,
+    str,
+    str,
+    str,
+    str,
+    list[dict[str, Any]],
+    bool,
+    dict[str, str],
+]:
     """Copy configured MCP selections and secrets before worker startup."""
     return (
         str(options.get(OPT_REMOTE_MCP_NAMESPACE, "remote") or "remote")
@@ -340,6 +349,7 @@ def remote_mcp_config_snapshot(
         parse_remote_mcp_providers(
             str(options.get(OPT_REMOTE_MCP_PROVIDERS, "") or "")
         ),
+        bool(str(options.get(OPT_REMOTE_MCP_PROVIDERS, "") or "").strip()),
         {
             str(key): str(value)
             for key, value in dict(
@@ -437,7 +447,7 @@ def register_remote_mcp_upstream(
 def register_remote_mcp_if_configured(
     mcp: Any,
     config: tuple[
-        str, str, str, str, str, str, list[dict[str, Any]], dict[str, str]
+        str, str, str, str, str, str, list[dict[str, Any]], bool, dict[str, str]
     ],
 ) -> None:
     """Register remote providers independently, then the selected Core provider."""
@@ -449,12 +459,13 @@ def register_remote_mcp_if_configured(
         core_entry_id,
         core_namespace,
         providers,
+        registry_configured,
         provider_secrets,
     ) = config
 
-    # A non-empty registry is authoritative: do not also register the legacy
-    # single-upstream slot, which may contain a stale endpoint from migration.
-    if providers:
+    # Once the registry field has been saved (even as []), it is authoritative:
+    # never reactivate a legacy endpoint that predates the registry migration.
+    if registry_configured:
         for provider in providers:
             if not provider["enabled"]:
                 continue
