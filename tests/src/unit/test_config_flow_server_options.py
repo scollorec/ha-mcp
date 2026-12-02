@@ -263,6 +263,21 @@ async def test_remote_mcp_provider_registry_is_saved(
     assert entry.options[OPT_REMOTE_MCP_PROVIDERS] == providers
 
 
+async def test_unchanged_provider_registry_survives_partial_options_save(
+    hass: HomeAssistant,
+) -> None:
+    providers = (
+        '[{"id":"stitch","name":"Google Stitch",'
+        '"url":"https://stitch.googleapis.com/mcp",'
+        '"namespace":"stitch","auth":"google_api_key","enabled":true}]'
+    )
+    entry = add_options_entry(hass, options={OPT_REMOTE_MCP_PROVIDERS: providers})
+
+    await _save(hass, entry, {OPT_SERVER_PORT: 9585})
+
+    assert entry.options[OPT_REMOTE_MCP_PROVIDERS] == providers
+
+
 async def test_provider_credentials_are_stored_outside_options(
     hass: HomeAssistant,
 ) -> None:
