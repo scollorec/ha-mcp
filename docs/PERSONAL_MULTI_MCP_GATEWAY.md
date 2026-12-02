@@ -88,6 +88,50 @@ The registry currently uses JSON fields in the HA-MCP Server options form. This 
 
 Leave the registry field untouched when editing unrelated settings; HA-MCP preserves the stored value if Home Assistant omits that optional field from the form submission. Use an explicit `[]` to disable all remote providers. Credentials for removed providers (or providers switched to `auth_type: "none"`) are deleted from config-entry data.
 
+## Latest CI validation — 2 December 2026
+
+PR [#5 — Add multi-provider MCP gateway with Google Stitch support](https://github.com/scollorec/ha-mcp/pull/5) is open as a **draft** against `master`. The current tested head at the time of this update is `0287e43d19b774666054de758cd85a6904b6aa3c`.
+
+The first full Actions run was not green:
+
+- [PR Validation Pipeline — failed](https://github.com/scollorec/ha-mcp/actions/runs/46967996588)
+- [HAOS E2E Tests — failed](https://github.com/scollorec/ha-mcp/actions/runs/46967996551)
+- [CodeQL Code Quality — passed](https://github.com/scollorec/ha-mcp/actions/runs/46967996553)
+
+### Passing checks
+
+- CodeQL Code Quality.
+- Docker & Add-on Validation.
+- Component Version Gate.
+- Main E2E Validation matrix and its E2E Validation Gate.
+- HACS validation.
+- Mypy: no issues found across the source, proxy add-ons, and test targets (the workflow reported successful checks for 914, 12, 14 and 1,068 source files respectively).
+
+### Failures requiring work
+
+1. **Hassfest translations:** raw JSON examples in the English translation descriptions for `remote_mcp_provider_credentials_json` and `remote_mcp_providers_json` contain braces that HA's translation validator interprets as placeholders. Revise those descriptions to avoid invalid placeholder syntax; keep the full JSON examples in this document.
+2. **Ruff lint:** eight findings, including import ordering, excessive complexity in `config_flow.py` and `remote_mcp.py`, and a reassigned `provider_id` loop variable.
+3. **Formatting:** Ruff reports that three files need reformatting.
+4. **Config-flow test:** `test_form_prefills_every_field_from_saved_options` fails with `TypeError: 'Undefined' object is not callable`. Fix the marker/default handling in the test or form contract, without weakening the test.
+5. **Module-size ratchet:** `custom_components/ha_mcp_tools/config_flow.py` is 1,010 lines; the repository limit is 1,000. Split responsibilities into an appropriate helper module and keep imports/tests clean.
+6. **Stitch negative-endpoint tests:** two cases in `test_stitch_api_key_is_not_sent_to_another_endpoint` fail because the runtime rejects the wrong host or HTTP scheme with `invalid_stitch_endpoint` before creating a proxy. This is the intended security boundary; adjust the tests to assert rejection rather than expecting a proxy transport.
+7. **Beta Core test lanes:** both beta Core unit-test lanes fail during Syrupy snapshot finalization, reporting selected tests missing from collected items (834 in one lane and 419 in the other). Investigate the collection/snapshot configuration and rerun these lanes.
+8. **HAOS E2E image build:** all three HAOS variants fail at the Core update stage when the test Supervisor returns HTTP 500 for `supervisor/api post /core/update`. This appears separate from the provider-registry code; retain the diagnostic artifact and retry after checking the image-build/Supervisor issue.
+
+The main unit-test shard reported **5,685 passed, 4 failed and 67 skipped**. These results do not amount to a passing full test suite.
+
+### Required remediation order
+
+1. Correct the HA translation descriptions and resolve the Ruff lint/format findings.
+2. Fix the config-flow form-prefill test and split `config_flow.py` below the repository's 1,000-line ceiling.
+3. Correct the negative Stitch endpoint tests to reflect strict rejection of non-Stitch endpoints and HTTP.
+4. Investigate the Syrupy beta Core collection mismatch.
+5. Rerun focused HA-MCP config-flow and remote-provider tests, then the full PR Validation Pipeline.
+6. Investigate/retry the HAOS E2E image build separately; do not classify the Supervisor HTTP 500 as a provider-registry pass.
+7. Keep PR #5 in draft until the relevant checks are green and the implementation has been reviewed.
+
+Do not install this branch in the live Home Assistant instance while the code checks remain failing.
+
 ## Live Home Assistant state at last inspection
 
 On 2 December 2026, the connected Home Assistant instance reported:
@@ -102,11 +146,17 @@ No live configuration, credential or restart operation has been made as part of 
 
 ## Validation and release checklist
 
-- [ ] Run focused tests for the registry, credential storage, provider authentication and Core bridge compatibility.
-- [ ] Run the full unit suite.
-- [ ] Run Ruff lint and format checks.
-- [ ] Run mypy checks.
-- [ ] Pass GitHub Actions on a PR targeting `master`.
+- [x] Initial feature code and focused tests added.
+- [x] Initial GitHub Actions run completed and failures triaged.
+- [ ] Fix Hassfest translation placeholder errors.
+- [ ] Fix Ruff lint findings and reformat affected files.
+- [ ] Fix config-flow prefill test and reduce `config_flow.py` below 1,000 lines.
+- [ ] Correct the two negative Stitch endpoint tests to assert safe rejection.
+- [ ] Resolve beta Core Syrupy snapshot/collection failures.
+- [ ] Pass the full unit test suite.
+- [ ] Pass mypy, Ruff and Hassfest.
+- [ ] Pass GitHub Actions on the PR targeting `master`.
+- [ ] Resolve or separately establish the cause of the HAOS E2E Supervisor 500.
 - [ ] Install the tested branch in a development Home Assistant instance.
 - [ ] Configure Stitch and verify tool discovery plus a real Stitch tool call.
 - [ ] Verify one broken or disabled provider does not prevent the other providers from working.
