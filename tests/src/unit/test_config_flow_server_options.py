@@ -695,6 +695,25 @@ async def test_multi_provider_registry_and_credentials_are_saved_separately(
     assert OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON not in entry.options
 
 
+async def test_provider_registry_survives_partial_options_submission(
+    hass: HomeAssistant,
+) -> None:
+    providers = (
+        '[{"id":"stitch","name":"Google Stitch",'
+        '"url":"https://stitch.googleapis.com/mcp","namespace":"stitch",'
+        '"auth_type":"stitch_api_key","enabled":true}]'
+    )
+    entry = add_options_entry(
+        hass,
+        options={OPT_REMOTE_MCP_PROVIDERS_JSON: providers},
+    )
+
+    result = await _save(hass, entry, {OPT_SERVER_PORT: 9585})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[OPT_REMOTE_MCP_PROVIDERS_JSON] == providers
+
+
 async def test_provider_secret_can_be_cleared_without_exposing_it(
     hass: HomeAssistant,
 ) -> None:
