@@ -25,6 +25,7 @@ from custom_components.ha_mcp_tools.const import (
     DATA_OAUTH_CLIENT_SECRET,
     DATA_OAUTH_SIGNING_KEY,
     DATA_REMOTE_MCP_BEARER_TOKEN,
+    DATA_REMOTE_MCP_PROVIDER_CREDENTIALS,
     DATA_REMOTE_MCP_STITCH_API_KEY,
     DATA_WEBHOOK_ID,
     OPT_ADMIN_TOKEN_REPLACEMENT,
@@ -35,7 +36,10 @@ from custom_components.ha_mcp_tools.const import (
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
+    OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS,
     OPT_REMOTE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON,
+    OPT_REMOTE_MCP_PROVIDERS_JSON,
     OPT_REMOTE_MCP_STITCH_API_KEY,
     OPT_REMOTE_MCP_URL,
     OPT_SERVER_PORT,
@@ -658,3 +662,64 @@ async def test_the_version_line_reads_the_override_not_the_server_beside_it(
         in placeholders(overridden)["versions"]
     )
     assert "5.5.5" not in placeholders(paired)["versions"]
+
+
+
+async def test_multi_provider_registry_and_credentials_are_saved_separately(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(hass, data={DATA_WEBHOOK_ID: "w"})
+    providers = (
+        '[{"id":"stitch","name":"Google Stitch",'
+        '"url":"https://stitch.googleapis.com/mcp","namespace":"stitch",'
+        '"auth_type":"stitch_api_key","enabled":true},'
+        '{"id":"fedora","name":"Fedora workstation",'
+        '"url":"http://192.168.1.55:8765/mcp","namespace":"fedora",'
+        '"auth_type":"bearer","enabled":true}]'
+    )
+    secret = "google-stitch-api-key"
+
+    result = await _save(
+        hass,
+        entry,
+        {
+            OPT_REMOTE_MCP_PROVIDERS_JSON: providers,
+            OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: '{"stitch":"google-stitch-api-key"}',
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[OPT_REMOTE_MCP_PROVIDERS_JSON]
+    assert secret not in str(entry.options)
+    assert entry.data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {"stitch": secret}
+    assert OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON not in entry.options
+
+
+async def test_provider_secret_can_be_cleared_without_exposing_it(
+    hass: HomeAssistant,
+) -> None:
+    entry = add_options_entry(
+        hass,
+        data={
+            DATA_WEBHOOK_ID: "w",
+            DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "secret-value"},
+        },
+        options={
+            OPT_REMOTE_MCP_PROVIDERS_JSON: (
+                '[{"id":"stitch","name":"Google Stitch",'
+                '"url":"https://stitch.googleapis.com/mcp","namespace":"stitch",'
+                '"auth_type":"stitch_api_key","enabled":true}]'
+            )
+        },
+    )
+
+    await _save(
+        hass,
+        entry,
+        {
+            OPT_REMOTE_MCP_PROVIDERS_JSON: entry.options[OPT_REMOTE_MCP_PROVIDERS_JSON],
+            OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS: "stitch",
+        },
+    )
+
+    assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in entry.data
