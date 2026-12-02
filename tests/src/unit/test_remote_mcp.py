@@ -7,21 +7,24 @@ from unittest.mock import Mock, patch
 import pytest
 
 from custom_components.ha_mcp_tools.const import (
+    DATA_REMOTE_MCP_BEARER_TOKEN,
     DATA_REMOTE_MCP_PROVIDER_CREDENTIALS,
     DATA_REMOTE_MCP_STITCH_API_KEY,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_PROVIDERS_JSON,
     OPT_REMOTE_MCP_STITCH_API_KEY,
+    OPT_REMOTE_MCP_URL,
 )
 from custom_components.ha_mcp_tools.remote_mcp import (
+    normalize_remote_mcp_options,
     parse_remote_mcp_providers,
     register_remote_mcp_if_configured,
     register_remote_mcp_upstream,
     remote_mcp_config_error,
     remote_mcp_config_snapshot,
     remote_mcp_form_errors,
-    normalize_remote_mcp_options,
 )
 from ha_mcp._vendor.fastmcp.server.providers.proxy import ProxyProvider
 from ha_mcp.providers.home_assistant_core import HomeAssistantCoreMCPProvider
@@ -307,23 +310,17 @@ def test_blank_registry_preserves_legacy_single_provider_settings() -> None:
     options = normalize_remote_mcp_options(
         {
             OPT_REMOTE_MCP_PROVIDERS_JSON: "",
-            "remote_mcp_namespace": "fedora",
-            "remote_mcp_url": ENDPOINT,
+            OPT_REMOTE_MCP_NAMESPACE: "fedora",
+            OPT_REMOTE_MCP_URL: ENDPOINT,
         }
     )
 
     assert OPT_REMOTE_MCP_PROVIDERS_JSON not in options
-    assert options["remote_mcp_namespace"] == "fedora"
-    assert options["remote_mcp_url"] == ENDPOINT
+    assert options[OPT_REMOTE_MCP_NAMESPACE] == "fedora"
+    assert options[OPT_REMOTE_MCP_URL] == ENDPOINT
 
 
 def test_legacy_single_provider_snapshot_remains_compatible() -> None:
-    from custom_components.ha_mcp_tools.const import (
-        DATA_REMOTE_MCP_BEARER_TOKEN,
-        OPT_REMOTE_MCP_NAMESPACE,
-        OPT_REMOTE_MCP_URL,
-    )
-
     providers, credentials, core_entry_id, core_namespace = remote_mcp_config_snapshot(
         {
             OPT_REMOTE_MCP_NAMESPACE: "fedora",
@@ -340,8 +337,6 @@ def test_legacy_single_provider_snapshot_remains_compatible() -> None:
 
 
 def test_legacy_stitch_api_key_snapshot_remains_compatible() -> None:
-    from custom_components.ha_mcp_tools.const import OPT_REMOTE_MCP_NAMESPACE, OPT_REMOTE_MCP_URL
-
     providers, credentials, _, _ = remote_mcp_config_snapshot(
         {
             OPT_REMOTE_MCP_NAMESPACE: "stitch",
