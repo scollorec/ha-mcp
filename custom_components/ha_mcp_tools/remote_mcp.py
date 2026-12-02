@@ -316,7 +316,7 @@ def provider_registry_form_errors(user_input: Mapping[str, Any]) -> dict[str, st
                 OPT_REMOTE_MCP_PROVIDER_SECRETS: "invalid_remote_mcp_provider_secrets"
             }
         configured_ids = {provider["id"] for provider in providers}
-        if configured_ids and set(secrets) - configured_ids:
+        if set(secrets) - configured_ids:
             return {
                 OPT_REMOTE_MCP_PROVIDER_SECRETS: "invalid_remote_mcp_provider_secrets"
             }
@@ -347,6 +347,15 @@ def remote_mcp_config_snapshot(
     dict[str, str],
 ]:
     """Copy configured MCP selections and secrets before worker startup."""
+    raw_provider_secrets = data.get(DATA_REMOTE_MCP_PROVIDER_SECRETS, {})
+    if not isinstance(raw_provider_secrets, Mapping):
+        raw_provider_secrets = {}
+    provider_secrets = {
+        str(key): value
+        for key, value in raw_provider_secrets.items()
+        if isinstance(value, str) and value
+    }
+    provider_text = str(options.get(OPT_REMOTE_MCP_PROVIDERS, "") or "")
     return (
         str(options.get(OPT_REMOTE_MCP_NAMESPACE, "remote") or "remote")
         .strip()
@@ -356,17 +365,9 @@ def remote_mcp_config_snapshot(
         str(data.get(DATA_REMOTE_MCP_STITCH_API_KEY, "") or ""),
         str(options.get(OPT_CORE_MCP_ENTRY_ID, "") or "").strip(),
         str(options.get(OPT_CORE_MCP_NAMESPACE, "remote") or "remote").strip().lower(),
-        parse_remote_mcp_providers(
-            str(options.get(OPT_REMOTE_MCP_PROVIDERS, "") or "")
-        ),
-        bool(str(options.get(OPT_REMOTE_MCP_PROVIDERS, "") or "").strip()),
-        {
-            str(key): str(value)
-            for key, value in dict(
-                data.get(DATA_REMOTE_MCP_PROVIDER_SECRETS, {}) or {}
-            ).items()
-            if isinstance(value, str) and value
-        },
+        parse_remote_mcp_providers(provider_text),
+        bool(provider_text.strip()),
+        provider_secrets,
     )
 
 
