@@ -198,7 +198,6 @@ def remote_mcp_option_fields(
             TextSelectorConfig(
                 type=TextSelectorType.PASSWORD,
                 autocomplete="off",
-                multiline=True,
             )
         ),
         vol.Optional(OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS, default=""): str,
