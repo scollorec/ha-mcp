@@ -119,7 +119,20 @@ def parse_remote_mcp_providers(raw: Any) -> list[dict[str, Any]]:
             and parsed_url.hostname == "stitch.googleapis.com"
         ):
             raise ValueError("invalid_remote_mcp_providers")
-        if auth_type == AUTH_API_KEY and not _HEADER_RE.fullmatch(auth_header):
+        if auth_type == AUTH_API_KEY and (
+            not _HEADER_RE.fullmatch(auth_header)
+            or auth_header.lower()
+            in {
+                "authorization",
+                "proxy-authorization",
+                "host",
+                "cookie",
+                "set-cookie",
+                "content-length",
+                "connection",
+                "transfer-encoding",
+            }
+        ):
             raise ValueError("invalid_remote_mcp_providers")
         if auth_type != AUTH_API_KEY:
             auth_header = ""
@@ -339,6 +352,12 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
             return {field: str(err)}
         provider_ids = {provider["id"] for provider in providers}
         if not set(credentials).issubset(provider_ids):
+            return {OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"}
+        no_auth_ids = {
+            provider["id"] for provider in providers
+            if provider["auth_type"] == AUTH_NONE
+        }
+        if set(credentials).intersection(no_auth_ids):
             return {OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"}
         clear_ids = {
             item.strip().lower()
