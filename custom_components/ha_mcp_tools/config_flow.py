@@ -65,7 +65,6 @@ from .const import (
     DEFAULT_BIND_HOST,
     DEFAULT_ENABLE_LLM_API,
     DEFAULT_LLM_API_EXPOSURE,
-    DEFAULT_LOOPBACK_URL,
     DEFAULT_PIP_SPEC,
     DEFAULT_SERVER_PORT,
     DOMAIN,
@@ -106,7 +105,6 @@ from .const import (
 from .core_mcp_options import (
     core_mcp_form_errors,
     core_mcp_option_fields,
-    normalize_core_mcp_options,
 )
 from .oauth_redirect_allowlist import (
     MAX_OAUTH_CALLBACKS,
@@ -117,10 +115,10 @@ from .oauth_redirect_allowlist import (
 )
 from .remote_mcp import (
     adopt_remote_mcp_token,
-    normalize_remote_mcp_options,
-    remote_mcp_form_errors,
+    remote_mcp_submission_errors,
     remote_mcp_option_fields,
 )
+from .server_options import normalize_server_options
 from .server_pin import server_pins
 from .spec_dist import version_dist
 
@@ -442,18 +440,8 @@ class HaMcpServerOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         invalid: list[str] = []
         if user_input is not None:
-            # Home Assistant can omit an unchanged optional suggested-value
-            # field from the form payload. Preserve the stored provider registry
-            # in that case; an explicit [] remains the way to disable providers.
-            if (
-                OPT_REMOTE_MCP_PROVIDERS_JSON not in user_input
-                and OPT_REMOTE_MCP_PROVIDERS_JSON in opts
-            ):
-                user_input[OPT_REMOTE_MCP_PROVIDERS_JSON] = opts[
-                    OPT_REMOTE_MCP_PROVIDERS_JSON
-                ]
             errors = self._connect_path_override_errors(user_input)
-            errors.update(remote_mcp_form_errors(user_input))
+            errors.update(remote_mcp_submission_errors(opts, user_input))
             errors.update(core_mcp_form_errors(self.hass, user_input))
             entries, invalid = normalize_allowlist(
                 user_input.get(OPT_OAUTH_REDIRECT_ALLOWLIST) or []
@@ -744,50 +732,8 @@ class HaMcpServerOptionsFlow(OptionsFlow):
 
     @staticmethod
     def _normalize(user_input: dict[str, Any]) -> dict[str, Any]:
-        """Normalize the submitted options before they are persisted.
-
-        Collapses the pip-spec field to empty when it is empty or equals
-        ``DEFAULT_PIP_SPEC`` (the bare ``ha-mcp`` distribution): a user may type
-        the default dist name, and persisting it verbatim would read as an
-        intentional override of the server this component release pins.
-        Empty means "no override" (run the paired server); any other string is
-        a genuine override, stored as-is. Also strips the URL / secret
-        override fields, and drops a blank ``server_url`` so its default applies.
-        """
-        cleaned = dict(user_input)
-        if cleaned.get(OPT_PIP_SPEC, "").strip() in ("", DEFAULT_PIP_SPEC):
-            cleaned[OPT_PIP_SPEC] = ""
-        for key in (
-            OPT_EXTERNAL_URL,
-            OPT_WEBHOOK_ID_OVERRIDE,
-            OPT_SECRET_PATH_OVERRIDE,
-            OPT_OAUTH_CLIENT_ID,
-            OPT_OAUTH_CLIENT_SECRET,
-        ):
-            cleaned[key] = str(cleaned.get(key, "") or "").strip()
-        # The token and login never reach the options; see _adopt_token.
-        for key in (
-            OPT_ADMIN_TOKEN_REPLACEMENT,
-            server_credentials.ADMIN_USERNAME,
-            server_credentials.ADMIN_PASSWORD,
-        ):
-            cleaned.pop(key, None)
-        cleaned[OPT_EXTERNAL_URL] = cleaned[OPT_EXTERNAL_URL].rstrip("/")
-        # server_url gets no _normalize-forced empty like the fields above; strip
-        # it and drop it entirely when blank so a whitespace-only value can't be
-        # stored verbatim (it would bypass the consumer's empty -> loopback
-        # fallback and break the HA connection). A value equal to
-        # DEFAULT_LOOPBACK_URL is likewise dropped: older forms pre-filled it,
-        # so it reaches here from users who never chose an override, and
-        # storing it would pin the scheme/port the #1890 loopback derivation
-        # exists to resolve.
-        server_url = str(cleaned.get(OPT_SERVER_URL, "") or "").strip().rstrip("/")
-        if server_url and server_url != DEFAULT_LOOPBACK_URL:
-            cleaned[OPT_SERVER_URL] = server_url
-        else:
-            cleaned.pop(OPT_SERVER_URL, None)
-        cleaned = normalize_remote_mcp_options(cleaned)
-        return normalize_core_mcp_options(cleaned)
+        """Normalize submitted options before persistence."""
+        return normalize_server_options(user_input)
 
     async def _versions_hint(self, common: dict[str, str]) -> str:
         """Return a one-line component + server version summary for the form.

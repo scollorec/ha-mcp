@@ -28,8 +28,8 @@ from .const import (
     OPT_CORE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
-    OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS,
+    OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON,
     OPT_REMOTE_MCP_PROVIDERS_JSON,
@@ -66,6 +66,60 @@ def _valid_remote_url(url: str) -> bool:
     )
 
 
+def _parse_provider_identity(
+    item: Any, seen_ids: set[str], seen_namespaces: set[str]
+) -> tuple[str, str, str, str, str, bool, str]:
+    """Extract and validate the non-secret identity fields of one provider."""
+    if not isinstance(item, dict):
+        raise ValueError("invalid_remote_mcp_providers")
+    provider_id = str(item.get("id", "")).strip()
+    name = str(item.get("name", "")).strip()
+    url = str(item.get("url", "")).strip()
+    namespace = str(item.get("namespace", "")).strip().lower()
+    auth_type = str(item.get("auth_type", AUTH_NONE)).strip().lower()
+    enabled = item.get("enabled", True)
+    auth_header = str(item.get("auth_header", "X-API-Key")).strip()
+    if (
+        not _PROVIDER_ID_RE.fullmatch(provider_id)
+        or not name
+        or len(name) > 80
+        or not _NAMESPACE_RE.fullmatch(namespace)
+        or not _valid_remote_url(url)
+        or auth_type not in _AUTH_TYPES
+        or not isinstance(enabled, bool)
+        or provider_id in seen_ids
+        or namespace in seen_namespaces
+    ):
+        raise ValueError("invalid_remote_mcp_providers")
+    return provider_id, name, url, namespace, auth_type, enabled, auth_header
+
+
+def _validated_provider_auth_header(
+    url: str, auth_type: str, auth_header: str
+) -> str:
+    """Validate provider-specific authentication metadata without storing secrets."""
+    parsed_url = urlsplit(url)
+    if auth_type == AUTH_STITCH_API_KEY and not (
+        parsed_url.scheme == "https"
+        and parsed_url.hostname == "stitch.googleapis.com"
+    ):
+        raise ValueError("invalid_remote_mcp_providers")
+    if auth_type == AUTH_API_KEY:
+        if not _HEADER_RE.fullmatch(auth_header) or auth_header.lower() in {
+            "authorization",
+            "proxy-authorization",
+            "host",
+            "cookie",
+            "set-cookie",
+            "content-length",
+            "connection",
+            "transfer-encoding",
+        }:
+            raise ValueError("invalid_remote_mcp_providers")
+        return auth_header
+    return ""
+
+
 def parse_remote_mcp_providers(raw: Any) -> list[dict[str, Any]]:
     """Parse and validate the JSON provider registry.
 
@@ -90,53 +144,16 @@ def parse_remote_mcp_providers(raw: Any) -> list[dict[str, Any]]:
     seen_ids: set[str] = set()
     seen_namespaces: set[str] = set()
     for item in parsed:
-        if not isinstance(item, dict):
-            raise ValueError("invalid_remote_mcp_providers")
-        provider_id = str(item.get("id", "")).strip().lower()
-        name = str(item.get("name", "")).strip()
-        url = str(item.get("url", "")).strip()
-        namespace = str(item.get("namespace", "")).strip().lower()
-        auth_type = str(item.get("auth_type", AUTH_NONE)).strip().lower()
-        enabled = item.get("enabled", True)
-        auth_header = str(item.get("auth_header", "X-API-Key")).strip()
-
-        if (
-            not _PROVIDER_ID_RE.fullmatch(provider_id)
-            or not name
-            or len(name) > 80
-            or not _NAMESPACE_RE.fullmatch(namespace)
-            or not _valid_remote_url(url)
-            or auth_type not in _AUTH_TYPES
-            or not isinstance(enabled, bool)
-            or provider_id in seen_ids
-            or namespace in seen_namespaces
-        ):
-            raise ValueError("invalid_remote_mcp_providers")
-
-        parsed_url = urlsplit(url)
-        if auth_type == AUTH_STITCH_API_KEY and not (
-            parsed_url.scheme == "https"
-            and parsed_url.hostname == "stitch.googleapis.com"
-        ):
-            raise ValueError("invalid_remote_mcp_providers")
-        if auth_type == AUTH_API_KEY and (
-            not _HEADER_RE.fullmatch(auth_header)
-            or auth_header.lower()
-            in {
-                "authorization",
-                "proxy-authorization",
-                "host",
-                "cookie",
-                "set-cookie",
-                "content-length",
-                "connection",
-                "transfer-encoding",
-            }
-        ):
-            raise ValueError("invalid_remote_mcp_providers")
-        if auth_type != AUTH_API_KEY:
-            auth_header = ""
-
+        (
+            provider_id,
+            name,
+            url,
+            namespace,
+            auth_type,
+            enabled,
+            auth_header,
+        ) = _parse_provider_identity(item, seen_ids, seen_namespaces)
+        auth_header = _validated_provider_auth_header(url, auth_type, auth_header)
         provider = {
             "id": provider_id,
             "name": name,
@@ -265,6 +282,64 @@ def normalize_remote_mcp_options(cleaned: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+def _adopt_registry_credentials(
+    data: dict[str, Any],
+    entry: Any,
+    user_input: Mapping[str, Any],
+    registry_value: str,
+) -> None:
+    """Merge one-time provider secrets into entry data for the submitted registry."""
+    providers = parse_remote_mcp_providers(registry_value)
+    current = data.get(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, {})
+    credentials = dict(current) if isinstance(current, dict) else {}
+    valid_auth_ids = {
+        provider["id"]
+        for provider in providers
+        if provider["auth_type"] != AUTH_NONE
+    }
+    credentials = {
+        key: value for key, value in credentials.items() if key in valid_auth_ids
+    }
+    clear_ids = str(
+        user_input.get(OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS, "") or ""
+    ).split(",")
+    for raw_provider_id in clear_ids:
+        provider_id = raw_provider_id.strip().lower()
+        if provider_id:
+            credentials.pop(provider_id, None)
+    updates = _parse_provider_credentials(
+        user_input.get(OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON)
+    )
+    if not set(updates).issubset(valid_auth_ids):
+        raise ValueError("invalid_remote_mcp_credentials")
+    credentials.update(updates)
+    if credentials:
+        data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] = credentials
+    else:
+        data.pop(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, None)
+    # The provider registry owns credentials from this point forward.
+    data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
+    data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
+
+
+def _adopt_legacy_credentials(
+    data: dict[str, Any], user_input: Mapping[str, Any]
+) -> None:
+    """Update the legacy single-provider credentials without exposing them in options."""
+    token = str(user_input.get(OPT_REMOTE_MCP_BEARER_TOKEN, "") or "").strip()
+    clear = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, False))
+    stitch_key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "").strip()
+    clear_stitch = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, False))
+    if token:
+        data[DATA_REMOTE_MCP_BEARER_TOKEN] = token
+    elif clear:
+        data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
+    if stitch_key:
+        data[DATA_REMOTE_MCP_STITCH_API_KEY] = stitch_key
+    elif clear_stitch:
+        data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
+
+
 def adopt_remote_mcp_token(
     hass: Any,
     entry: Any,
@@ -275,9 +350,9 @@ def adopt_remote_mcp_token(
 ) -> None:
     """Store provider secrets in entry.data, never in options or form readbacks."""
     data = dict(entry.data)
-    changed = False
-
-    registry_value = str(user_input.get(OPT_REMOTE_MCP_PROVIDERS_JSON, "") or "").strip()
+    registry_value = str(
+        user_input.get(OPT_REMOTE_MCP_PROVIDERS_JSON, "") or ""
+    ).strip()
     registry_cleared = (
         not registry_value
         and OPT_REMOTE_MCP_PROVIDERS_JSON in user_input
@@ -287,55 +362,12 @@ def adopt_remote_mcp_token(
         data.pop(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, None)
         data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
         data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
-        changed = data != entry.data
     elif registry_value:
-        providers = parse_remote_mcp_providers(registry_value)
-        current = data.get(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, {})
-        credentials = dict(current) if isinstance(current, dict) else {}
-        valid_auth_ids = {
-            provider["id"]
-            for provider in providers
-            if provider["auth_type"] != AUTH_NONE
-        }
-        credentials = {
-            key: value for key, value in credentials.items() if key in valid_auth_ids
-        }
-        for provider_id in str(
-            user_input.get(OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS, "") or ""
-        ).split(","):
-            provider_id = provider_id.strip().lower()
-            if provider_id:
-                credentials.pop(provider_id, None)
-        updates = _parse_provider_credentials(
-            user_input.get(OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON)
-        )
-        if not set(updates).issubset(valid_auth_ids):
-            raise ValueError("invalid_remote_mcp_credentials")
-        credentials.update(updates)
-        if credentials:
-            data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] = credentials
-        else:
-            data.pop(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, None)
-        # The provider registry owns credentials from this point forward.
-        data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
-        data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
-        changed = data != entry.data
+        _adopt_registry_credentials(data, entry, user_input, registry_value)
     else:
-        token = str(user_input.get(OPT_REMOTE_MCP_BEARER_TOKEN, "") or "").strip()
-        clear = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, False))
-        stitch_key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "").strip()
-        clear_stitch = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, False))
-        if token:
-            data[DATA_REMOTE_MCP_BEARER_TOKEN] = token
-        elif clear:
-            data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
-        if stitch_key:
-            data[DATA_REMOTE_MCP_STITCH_API_KEY] = stitch_key
-        elif clear_stitch:
-            data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
-        changed = data != entry.data
+        _adopt_legacy_credentials(data, user_input)
 
-    if not changed:
+    if data == entry.data:
         return
     hass.config_entries.async_update_entry(entry, data=data)
     from .embedded_entry import _reload_relevant
@@ -429,6 +461,20 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
     return {}
 
 
+def remote_mcp_submission_errors(
+    options: Mapping[str, Any], user_input: dict[str, Any]
+) -> dict[str, str]:
+    """Retain an unchanged optional registry and validate the submitted provider settings."""
+    if (
+        OPT_REMOTE_MCP_PROVIDERS_JSON not in user_input
+        and OPT_REMOTE_MCP_PROVIDERS_JSON in options
+    ):
+        user_input[OPT_REMOTE_MCP_PROVIDERS_JSON] = options[
+            OPT_REMOTE_MCP_PROVIDERS_JSON
+        ]
+    return remote_mcp_form_errors(user_input)
+
+
 def remote_mcp_config_snapshot(
     options: Mapping[str, Any], data: Mapping[str, Any]
 ) -> tuple[list[dict[str, Any]], dict[str, str], str, str]:
@@ -476,6 +522,53 @@ def remote_mcp_config_snapshot(
     return legacy_providers, legacy_credentials, core_entry_id, core_namespace
 
 
+def _resolve_provider_auth(
+    url: str,
+    auth_type: str | None,
+    credential: str,
+    bearer_token: str,
+    stitch_api_key: str,
+) -> tuple[str, str]:
+    """Resolve explicit registry auth or a safe legacy credential fallback."""
+    if auth_type is not None:
+        return auth_type, credential.strip()
+    parsed = urlsplit(url)
+    if (
+        stitch_api_key
+        and parsed.scheme == "https"
+        and parsed.hostname == "stitch.googleapis.com"
+    ):
+        return AUTH_STITCH_API_KEY, stitch_api_key.strip()
+    if bearer_token:
+        return AUTH_BEARER, bearer_token.strip()
+    # A legacy Stitch key is never sent to an endpoint other than Google's.
+    return AUTH_NONE, ""
+
+
+def _build_upstream_headers(
+    url: str, auth_type: str, secret: str, auth_header: str
+) -> dict[str, str] | None:
+    """Build the only authentication header allowed for the selected provider."""
+    if auth_type == AUTH_NONE:
+        return None
+    if not secret:
+        raise ValueError("missing_remote_mcp_credential")
+    if "\r" in secret or "\n" in secret:
+        raise ValueError("invalid_remote_mcp_credential")
+    if auth_type == AUTH_BEARER:
+        return {"Authorization": f"Bearer {secret}"}
+    if auth_type == AUTH_API_KEY:
+        if not _HEADER_RE.fullmatch(auth_header):
+            raise ValueError("invalid_remote_mcp_api_header")
+        return {auth_header: secret}
+    if auth_type == AUTH_STITCH_API_KEY:
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or parsed.hostname != "stitch.googleapis.com":
+            raise ValueError("invalid_stitch_endpoint")
+        return {"X-Goog-Api-Key": secret}
+    raise ValueError("invalid_remote_mcp_auth_type")
+
+
 def register_remote_mcp_upstream(
     mcp: Any,
     *,
@@ -497,6 +590,11 @@ def register_remote_mcp_upstream(
     if error:
         raise ValueError(error)
 
+    provider_auth, secret = _resolve_provider_auth(
+        url, auth_type, credential, bearer_token, stitch_api_key
+    )
+    headers = _build_upstream_headers(url, provider_auth, secret, auth_header)
+
     from importlib import import_module
 
     transports = import_module("ha_mcp._vendor.fastmcp.client.transports")
@@ -504,39 +602,6 @@ def register_remote_mcp_upstream(
     streamable_http_transport = transports.StreamableHttpTransport
     proxy_client = proxies.ProxyClient
     proxy_provider = proxies.ProxyProvider
-
-    provider_auth = auth_type
-    secret = credential.strip()
-    if provider_auth is None:
-        if stitch_api_key:
-            provider_auth = AUTH_STITCH_API_KEY
-            secret = stitch_api_key.strip()
-        elif bearer_token:
-            provider_auth = AUTH_BEARER
-            secret = bearer_token.strip()
-        else:
-            provider_auth = AUTH_NONE
-
-    headers: dict[str, str] | None = None
-    if provider_auth == AUTH_NONE:
-        headers = None
-    elif not secret:
-        raise ValueError("missing_remote_mcp_credential")
-    elif "\r" in secret or "\n" in secret:
-        raise ValueError("invalid_remote_mcp_credential")
-    elif provider_auth == AUTH_BEARER:
-        headers = {"Authorization": f"Bearer {secret}"}
-    elif provider_auth == AUTH_API_KEY:
-        if not _HEADER_RE.fullmatch(auth_header):
-            raise ValueError("invalid_remote_mcp_api_header")
-        headers = {auth_header: secret}
-    elif provider_auth == AUTH_STITCH_API_KEY:
-        parsed = urlsplit(url)
-        if parsed.scheme != "https" or parsed.hostname != "stitch.googleapis.com":
-            raise ValueError("invalid_stitch_endpoint")
-        headers = {"X-Goog-Api-Key": secret}
-    else:
-        raise ValueError("invalid_remote_mcp_auth_type")
 
     def client_factory() -> Any:
         transport = streamable_http_transport(url, headers=headers)
