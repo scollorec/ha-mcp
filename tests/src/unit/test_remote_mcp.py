@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from custom_components.ha_mcp_tools.const import (
+    DATA_REMOTE_MCP_PROVIDER_SECRETS,
     DATA_REMOTE_MCP_STITCH_API_KEY,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
@@ -187,6 +188,28 @@ def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
     provider = mcp.add_provider.call_args.args[0]
     assert isinstance(provider, HomeAssistantCoreMCPProvider)
     assert mcp.add_provider.call_args.kwargs == {"namespace": "fedora_workstation"}
+
+
+def test_remote_mcp_snapshot_includes_registry_and_provider_secrets() -> None:
+    provider = {
+        "id": "stitch",
+        "name": "Google Stitch",
+        "url": "https://stitch.googleapis.com/mcp",
+        "namespace": "stitch",
+        "auth": "google_api_key",
+        "enabled": True,
+    }
+
+    config = remote_mcp_config_snapshot(
+        {OPT_REMOTE_MCP_PROVIDERS: '[{"id":"stitch","name":"Google Stitch",'
+         '"url":"https://stitch.googleapis.com/mcp","namespace":"stitch",'
+         '"auth":"google_api_key","enabled":true}]'},
+        {DATA_REMOTE_MCP_PROVIDER_SECRETS: {"stitch": "private-stitch-key"}},
+    )
+
+    assert config[6] == [provider]
+    assert config[7] is True
+    assert config[8] == {"stitch": "private-stitch-key"}
 
 
 def test_provider_registry_parses_multiple_providers() -> None:
