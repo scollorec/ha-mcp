@@ -499,7 +499,7 @@ def register_remote_mcp_upstream(
         headers = None
     elif not secret:
         raise ValueError("missing_remote_mcp_credential")
-    elif "\\r" in secret or "\\n" in secret:
+    elif "\r" in secret or "\n" in secret:
         raise ValueError("invalid_remote_mcp_credential")
     elif provider_auth == AUTH_BEARER:
         headers = {"Authorization": f"Bearer {secret}"}
