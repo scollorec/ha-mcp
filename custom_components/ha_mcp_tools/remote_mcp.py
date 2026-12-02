@@ -7,6 +7,7 @@ upstream.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import Mapping
@@ -23,6 +24,7 @@ from homeassistant.helpers.selector import (
 from .const import (
     DATA_REMOTE_MCP_BEARER_TOKEN,
     DATA_REMOTE_MCP_STITCH_API_KEY,
+    DATA_REMOTE_MCP_PROVIDER_SECRETS,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_BEARER_TOKEN,
@@ -30,6 +32,8 @@ from .const import (
     OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_STITCH_API_KEY,
+    OPT_REMOTE_MCP_PROVIDERS,
+    OPT_REMOTE_MCP_PROVIDER_SECRETS,
     OPT_REMOTE_MCP_URL,
 )
 
@@ -69,6 +73,18 @@ def remote_mcp_option_fields(
             TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="off")
         ),
         vol.Optional(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, default=False): bool,
+        vol.Optional(
+            OPT_REMOTE_MCP_PROVIDERS,
+            default=str(form_values.get(OPT_REMOTE_MCP_PROVIDERS, "") or ""),
+            description={
+                "suggested_value": suggested_values.get(OPT_REMOTE_MCP_PROVIDERS, "")
+            },
+        ): str,
+        # Credentials are supplied as a JSON object keyed by provider ID. The
+        # field is never pre-filled; omitted keys keep their stored values.
+        vol.Optional(OPT_REMOTE_MCP_PROVIDER_SECRETS, default=""): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="off")
+        ),
     }
 
 
@@ -91,6 +107,12 @@ def normalize_remote_mcp_options(cleaned: dict[str, Any]) -> dict[str, Any]:
     cleaned.pop(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, None)
     cleaned.pop(OPT_REMOTE_MCP_STITCH_API_KEY, None)
     cleaned.pop(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, None)
+    providers = str(cleaned.get(OPT_REMOTE_MCP_PROVIDERS, "") or "").strip()
+    if providers:
+        cleaned[OPT_REMOTE_MCP_PROVIDERS] = providers
+    else:
+        cleaned.pop(OPT_REMOTE_MCP_PROVIDERS, None)
+    cleaned.pop(OPT_REMOTE_MCP_PROVIDER_SECRETS, None)
     return cleaned
 
 
@@ -107,7 +129,16 @@ def adopt_remote_mcp_token(
     clear = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, False))
     stitch_key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "").strip()
     clear_stitch = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, False))
-    if not token and not clear and not stitch_key and not clear_stitch:
+    provider_secrets_text = str(
+        user_input.get(OPT_REMOTE_MCP_PROVIDER_SECRETS, "") or ""
+    ).strip()
+    if (
+        not token
+        and not clear
+        and not stitch_key
+        and not clear_stitch
+        and not provider_secrets_text
+    ):
         return
     data = dict(entry.data)
     if token:
@@ -118,6 +149,18 @@ def adopt_remote_mcp_token(
         data[DATA_REMOTE_MCP_STITCH_API_KEY] = stitch_key
     elif clear_stitch:
         data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
+    if provider_secrets_text:
+        updates = parse_remote_mcp_provider_secrets(provider_secrets_text)
+        stored = dict(data.get(DATA_REMOTE_MCP_PROVIDER_SECRETS, {}) or {})
+        for provider_id, secret in updates.items():
+            if secret is None or (isinstance(secret, str) and not secret.strip()):
+                stored.pop(provider_id, None)
+            else:
+                stored[provider_id] = secret.strip()
+        if stored:
+            data[DATA_REMOTE_MCP_PROVIDER_SECRETS] = stored
+        else:
+            data.pop(DATA_REMOTE_MCP_PROVIDER_SECRETS, None)
     if data == entry.data:
         return
     hass.config_entries.async_update_entry(entry, data=data)
@@ -153,6 +196,9 @@ def remote_mcp_config_error(namespace: str, url: str) -> str | None:
 
 def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
     """Return field errors for invalid remote MCP options."""
+    registry_errors = provider_registry_form_errors(user_input)
+    if registry_errors:
+        return registry_errors
     namespace = (
         str(user_input.get(OPT_REMOTE_MCP_NAMESPACE, "remote") or "remote")
         .strip()
@@ -174,9 +220,111 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
     return {field: error}
 
 
+def parse_remote_mcp_providers(raw: str) -> list[dict[str, Any]]:
+    """Parse and validate the non-secret remote-provider registry JSON."""
+    try:
+        value = json.loads(raw)
+    except (TypeError, json.JSONDecodeError) as err:
+        raise ValueError("invalid_remote_mcp_providers") from err
+    if not isinstance(value, list) or len(value) > 10:
+        raise ValueError("invalid_remote_mcp_providers")
+
+    providers: list[dict[str, Any]] = []
+    ids: set[str] = set()
+    namespaces: set[str] = set()
+    allowed = {"id", "name", "url", "namespace", "auth", "enabled"}
+    for item in value:
+        if not isinstance(item, dict) or set(item) - allowed:
+            raise ValueError("invalid_remote_mcp_providers")
+        provider_id = str(item.get("id", "") or "").strip().lower()
+        name = str(item.get("name", "") or "").strip()
+        url = str(item.get("url", "") or "").strip()
+        namespace = str(item.get("namespace", "") or "").strip().lower()
+        auth = str(item.get("auth", "none") or "none").strip().lower()
+        enabled = item.get("enabled", True)
+        if (
+            not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", provider_id)
+            or provider_id in ids
+            or not name
+            or len(name) > 64
+            or remote_mcp_config_error(namespace, url)
+            or namespace in namespaces
+            or auth not in {"none", "bearer", "google_api_key"}
+            or not isinstance(enabled, bool)
+        ):
+            raise ValueError("invalid_remote_mcp_providers")
+        parsed = urlsplit(url)
+        if auth == "google_api_key" and not (
+            parsed.scheme == "https" and parsed.hostname == "stitch.googleapis.com"
+        ):
+            raise ValueError("invalid_remote_mcp_providers")
+        ids.add(provider_id)
+        namespaces.add(namespace)
+        providers.append(
+            {
+                "id": provider_id,
+                "name": name,
+                "url": url,
+                "namespace": namespace,
+                "auth": auth,
+                "enabled": enabled,
+            }
+        )
+    return providers
+
+
+def parse_remote_mcp_provider_secrets(raw: str) -> dict[str, str | None]:
+    """Parse per-provider credentials without allowing header injection."""
+    try:
+        value = json.loads(raw)
+    except (TypeError, json.JSONDecodeError) as err:
+        raise ValueError("invalid_remote_mcp_provider_secrets") from err
+    if not isinstance(value, dict):
+        raise ValueError("invalid_remote_mcp_provider_secrets")
+    secrets: dict[str, str | None] = {}
+    for provider_id, secret in value.items():
+        key = str(provider_id).strip().lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", key):
+            raise ValueError("invalid_remote_mcp_provider_secrets")
+        if secret is not None and (
+            not isinstance(secret, str) or "\\r" in secret or "\\n" in secret
+        ):
+            raise ValueError("invalid_remote_mcp_provider_secrets")
+        secrets[key] = secret
+    return secrets
+
+
+def provider_registry_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
+    """Validate provider definitions and secret-map form fields."""
+    providers_text = str(user_input.get(OPT_REMOTE_MCP_PROVIDERS, "") or "").strip()
+    secrets_text = str(
+        user_input.get(OPT_REMOTE_MCP_PROVIDER_SECRETS, "") or ""
+    ).strip()
+    if providers_text:
+        try:
+            providers = parse_remote_mcp_providers(providers_text)
+        except ValueError:
+            return {OPT_REMOTE_MCP_PROVIDERS: "invalid_remote_mcp_providers"}
+    else:
+        providers = []
+    if secrets_text:
+        try:
+            secrets = parse_remote_mcp_provider_secrets(secrets_text)
+        except ValueError:
+            return {
+                OPT_REMOTE_MCP_PROVIDER_SECRETS: "invalid_remote_mcp_provider_secrets"
+            }
+        configured_ids = {provider["id"] for provider in providers}
+        if configured_ids and set(secrets) - configured_ids:
+            return {
+                OPT_REMOTE_MCP_PROVIDER_SECRETS: "invalid_remote_mcp_provider_secrets"
+            }
+    return {}
+
+
 def remote_mcp_config_snapshot(
     options: Mapping[str, Any], data: Mapping[str, Any]
-) -> tuple[str, str, str, str, str, str]:
+) -> tuple[str, str, str, str, str, str, list[dict[str, Any]], dict[str, str]]:
     """Copy configured MCP selections and secrets before worker startup."""
     return (
         str(options.get(OPT_REMOTE_MCP_NAMESPACE, "remote") or "remote")
@@ -187,6 +335,16 @@ def remote_mcp_config_snapshot(
         str(data.get(DATA_REMOTE_MCP_STITCH_API_KEY, "") or ""),
         str(options.get(OPT_CORE_MCP_ENTRY_ID, "") or "").strip(),
         str(options.get(OPT_CORE_MCP_NAMESPACE, "remote") or "remote").strip().lower(),
+        parse_remote_mcp_providers(
+            str(options.get(OPT_REMOTE_MCP_PROVIDERS, "") or "")
+        ),
+        {
+            str(key): str(value)
+            for key, value in dict(
+                data.get(DATA_REMOTE_MCP_PROVIDER_SECRETS, {}) or {}
+            ).items()
+            if isinstance(value, str) and value
+        },
     )
 
 
@@ -197,6 +355,8 @@ def register_remote_mcp_upstream(
     url: str,
     bearer_token: str = "",
     stitch_api_key: str = "",
+    auth_type: str | None = None,
+    credential: str = "",
 ) -> None:
     """Attach one remote Streamable HTTP MCP server under a tool namespace.
 
@@ -223,25 +383,34 @@ def register_remote_mcp_upstream(
     proxy_provider = proxies.ProxyProvider
 
     headers: dict[str, str] | None = None
-    stitch_endpoint = urlsplit(url)
-    configured_stitch_key = (stitch_api_key or "").strip()
-    use_stitch_api_key = (
-        bool(configured_stitch_key)
-        and stitch_endpoint.scheme == "https"
-        and stitch_endpoint.hostname == "stitch.googleapis.com"
+    parsed_endpoint = urlsplit(url)
+    # Preserve the original PR #4 arguments while allowing providers to select
+    # their own explicit authentication method through the registry.
+    selected_auth = auth_type or (
+        "google_api_key"
+        if stitch_api_key
+        else "bearer"
+        if bearer_token
+        else "none"
     )
-    if use_stitch_api_key:
-        # Bind this credential to Google's Stitch host. Do not disclose it to
-        # another configurable MCP endpoint, and do not send a retained Bearer
-        # credential alongside Stitch's API-key authentication.
-        headers = {"X-Goog-Api-Key": configured_stitch_key}
-    elif bearer_token and bearer_token.strip():
-        headers = {"Authorization": f"Bearer {bearer_token.strip()}"}
-    elif configured_stitch_key:
-        _LOGGER.warning(
-            "Stitch API key was not forwarded because the remote MCP endpoint "
-            "is not https://stitch.googleapis.com"
-        )
+    selected_credential = (
+        credential
+        or (stitch_api_key if selected_auth == "google_api_key" else bearer_token)
+    ).strip()
+    if selected_auth == "google_api_key":
+        if not (
+            parsed_endpoint.scheme == "https"
+            and parsed_endpoint.hostname == "stitch.googleapis.com"
+            and selected_credential
+        ):
+            raise ValueError("Google API-key authentication is only valid for Stitch")
+        headers = {"X-Goog-Api-Key": selected_credential}
+    elif selected_auth == "bearer":
+        if not selected_credential:
+            raise ValueError("Bearer authentication requires a provider credential")
+        headers = {"Authorization": f"Bearer {selected_credential}"}
+    elif selected_auth != "none":
+        raise ValueError("Unsupported remote MCP authentication type")
 
     def client_factory() -> Any:
         transport = streamable_http_transport(url, headers=headers)
@@ -254,11 +423,58 @@ def register_remote_mcp_upstream(
 
 
 def register_remote_mcp_if_configured(
-    mcp: Any, config: tuple[str, str, str, str, str, str]
+    mcp: Any,
+    config: tuple[
+        str, str, str, str, str, str, list[dict[str, Any]], dict[str, str]
+    ],
 ) -> None:
-    """Register the configured direct and Home Assistant Core MCP providers."""
-    namespace, url, bearer_token, stitch_api_key, core_entry_id, core_namespace = config
-    if url:
+    """Register remote providers independently, then the selected Core provider."""
+    (
+        namespace,
+        url,
+        bearer_token,
+        stitch_api_key,
+        core_entry_id,
+        core_namespace,
+        providers,
+        provider_secrets,
+    ) = config
+
+    # A non-empty registry is authoritative: do not also register the legacy
+    # single-upstream slot, which may contain a stale endpoint from migration.
+    if providers:
+        for provider in providers:
+            if not provider["enabled"]:
+                continue
+            provider_id = provider["id"]
+            auth_type = provider["auth"]
+            secret = provider_secrets.get(provider_id, "")
+            if auth_type != "none" and not secret:
+                _LOGGER.warning(
+                    "Remote MCP provider %r is enabled but has no stored credential",
+                    provider_id,
+                )
+                continue
+            try:
+                register_remote_mcp_upstream(
+                    mcp,
+                    namespace=provider["namespace"],
+                    url=provider["url"],
+                    auth_type=auth_type,
+                    credential=secret,
+                )
+            except Exception:
+                _LOGGER.exception(
+                    "Could not register remote MCP provider %r; other providers remain available",
+                    provider_id,
+                )
+            else:
+                _LOGGER.info(
+                    "Registered remote MCP provider %r under namespace %r",
+                    provider_id,
+                    provider["namespace"],
+                )
+    elif url:
         try:
             register_remote_mcp_upstream(
                 mcp,
@@ -269,12 +485,12 @@ def register_remote_mcp_if_configured(
             )
         except Exception:
             _LOGGER.exception(
-                "Could not register remote MCP upstream %r; "
+                "Could not register legacy remote MCP upstream %r; "
                 "continuing with Home Assistant tools only",
                 namespace,
             )
         else:
-            _LOGGER.info("Registered remote MCP upstream under namespace %r", namespace)
+            _LOGGER.info("Registered legacy remote MCP upstream under namespace %r", namespace)
 
     if not core_entry_id:
         return
