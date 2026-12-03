@@ -44,10 +44,8 @@ from aiohasupervisor.models.addons import (
 from aiohttp import WSMsgType, web
 from homeassistant.components.hassio import const as hassio_const
 from homeassistant.components.hassio import websocket_api as hassio_websocket_api
-from homeassistant.components.hassio.handler import HassIO
 from homeassistant.components.hassio.ingress import async_setup_ingress_view
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from homeassistant.util.async_ import get_scheduled_timer_handles
@@ -58,6 +56,8 @@ from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client.supervisor_client import make_supervisor_httpx_client
 from ha_mcp.tools import tools_addons
 from ha_mcp.tools.tools_addons import AddOnTools
+
+from ._supervisor_core import _make_hassio_client
 
 SLUG = "local_target"
 # The token in the app's ingress URL, as Supervisor names it.
@@ -422,8 +422,8 @@ async def core_supervisor(
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     monkeypatch.delenv("HA_MCP_EMBEDDED", raising=False)
     assert await async_setup_component(hass, "http", {})
-    hass.data[hassio_const.DATA_COMPONENT] = HassIO(
-        hass.loop, async_get_clientsession(hass), supervisor.url
+    hass.data[hassio_const.DATA_COMPONENT] = _make_hassio_client(
+        hass, supervisor.url
     )
     hass.data[hassio_const.DATA_HASSIO_HOST] = supervisor.url
     hassio_websocket_api.async_load_websocket_api(hass)
