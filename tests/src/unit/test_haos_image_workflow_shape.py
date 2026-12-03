@@ -716,8 +716,32 @@ def test_pr_unit_beta_lane_runs_the_suites_on_the_beta_core() -> None:
     install = next(step for step in later if step.get("id") == "install")
     assert install["if"] == skip_guard
     assert install["env"]["BETA_CORE"] == "${{ steps.beta.outputs.version }}"
+    assert install["env"]["AIOHASUPERVISOR"] == (
+        "${{ steps.beta.outputs.aiohasupervisor }}"
+    )
+    assert install["env"]["ZHA"] == "${{ steps.beta.outputs.zha }}"
+    assert install["env"]["ZHA_QUIRKS"] == ("${{ steps.beta.outputs.zha_quirks }}")
+    assert install["env"]["GAZETTEER_MATCHER"] == (
+        "${{ steps.beta.outputs.gazetteer_matcher }}"
+    )
+    assert install["env"]["HASSIL"] == "${{ steps.beta.outputs.hassil }}"
+    assert install["env"]["HOME_ASSISTANT_INTENTS"] == (
+        "${{ steps.beta.outputs.home_assistant_intents }}"
+    )
+    assert "homeassistant/components/hassio/manifest.json" in resolve["run"]
+    assert "aiohasupervisor==" in resolve["run"]
+    assert "homeassistant/components/zha/manifest.json" in resolve["run"]
+    assert '("zha", "zha-quirks")' in resolve["run"]
+    assert "homeassistant/components/conversation/manifest.json" in resolve["run"]
+    assert '("gazetteer-matcher", "hassil", "home-assistant-intents")' in resolve["run"]
     for package in ("homeassistant", "pytest-homeassistant"):
         assert f'"{package}==$BETA_CORE"' in install["run"], package
+    assert '"aiohasupervisor==$AIOHASUPERVISOR"' in install["run"]
+    assert '"zha==$ZHA"' in install["run"]
+    assert '"zha-quirks==$ZHA_QUIRKS"' in install["run"]
+    assert '"gazetteer-matcher==$GAZETTEER_MATCHER"' in install["run"]
+    assert '"hassil==$HASSIL"' in install["run"]
+    assert '"home-assistant-intents==$HOME_ASSISTANT_INTENTS"' in install["run"]
 
     suites = [step for step in later if "pytest tests/" in str(step.get("run", ""))]
     assert {step["run"].split()[4] for step in suites} == {
@@ -726,8 +750,25 @@ def test_pr_unit_beta_lane_runs_the_suites_on_the_beta_core() -> None:
     }
     for step in suites:
         assert step["run"].startswith("uv run --no-sync pytest "), step["name"]
-        assert step["if"] in (
-            skip_guard,
-            "${{ !cancelled() && steps.install.outcome == 'success' "
-            "&& matrix.shard == '1/2' }}",
-        ), step["name"]
+        if "tests/src/unit/" in step["run"]:
+            assert step["if"] == skip_guard, step["name"]
+        else:
+            assert step["if"] == (
+                "${{ !cancelled() && steps.install.outcome == 'success' }}"
+            ), step["name"]
+
+
+def test_pr_update_path_uses_core_supported_by_released_component() -> None:
+    """The stable-tag component's declared Core floor must be met by its image."""
+    job = _workflow(_WORKFLOW_DIR / "pr.yml")["jobs"]["e2e-validation-update-path"]
+    image = job["env"]["HA_IMAGE_GHCR"]
+    assert image.startswith("ghcr.io/home-assistant/home-assistant:")
+    assert job["env"]["HA_TEST_IMAGE"] == image, (
+        "the Docker pull/cache image and testcontainers fixture must use one tag"
+    )
+    version = image.rsplit(":", 1)[1]
+    assert re.fullmatch(r"\d{4}\.\d{1,2}\.\d+", version), version
+    assert tuple(int(part) for part in version.split(".")) >= (2026, 12, 0), (
+        "the upstream stable component's hacs.json declares Home Assistant "
+        "2026.12.0b0 as its minimum"
+    )

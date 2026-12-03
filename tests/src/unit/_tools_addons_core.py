@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from datetime import timedelta
 from ipaddress import IPv4Address
 from typing import Any
@@ -44,10 +44,8 @@ from aiohasupervisor.models.addons import (
 from aiohttp import WSMsgType, web
 from homeassistant.components.hassio import const as hassio_const
 from homeassistant.components.hassio import websocket_api as hassio_websocket_api
-from homeassistant.components.hassio.handler import HassIO
 from homeassistant.components.hassio.ingress import async_setup_ingress_view
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from homeassistant.util.async_ import get_scheduled_timer_handles
@@ -59,10 +57,18 @@ from ha_mcp.client.supervisor_client import make_supervisor_httpx_client
 from ha_mcp.tools import tools_addons
 from ha_mcp.tools.tools_addons import AddOnTools
 
+from ._supervisor_core import _make_hassio_client
+
 SLUG = "local_target"
 # The token in the app's ingress URL, as Supervisor names it.
 INGRESS_TOKEN = "ingress-token-1"
 APP_TOKEN = "app-supervisor-token"
+# Core's beta lane upgrades aiohasupervisor ahead of the stable lock. Newer
+# InstalledAddonComplete models require log_format; older stable models do not
+# accept it, so keep the Supervisor response compatible with both model shapes.
+_INSTALLED_ADDON_COMPLETE_FIELDS = frozenset(
+    model_field.name for model_field in fields(InstalledAddonComplete)
+)
 # The bound the tools document for Supervisor's text and an app's response.
 TEXT_LIMIT = 50 * 1024
 TRUNCATED = "[Supervisor response truncated"
@@ -367,6 +373,11 @@ def app_info(slug: str = SLUG, **changes: Any) -> dict[str, Any]:
         devices=[],
         system_managed=False,
         system_managed_config_entry=None,
+        **(
+            {"log_format": "plain"}
+            if "log_format" in _INSTALLED_ADDON_COMPLETE_FIELDS
+            else {}
+        ),
     )
     return replace(info, **changes).to_dict()
 
@@ -411,8 +422,8 @@ async def core_supervisor(
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     monkeypatch.delenv("HA_MCP_EMBEDDED", raising=False)
     assert await async_setup_component(hass, "http", {})
-    hass.data[hassio_const.DATA_COMPONENT] = HassIO(
-        hass.loop, async_get_clientsession(hass), supervisor.url
+    hass.data[hassio_const.DATA_COMPONENT] = _make_hassio_client(
+        hass, supervisor.url
     )
     hass.data[hassio_const.DATA_HASSIO_HOST] = supervisor.url
     hassio_websocket_api.async_load_websocket_api(hass)

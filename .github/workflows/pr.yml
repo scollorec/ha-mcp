@@ -624,17 +624,12 @@ jobs:
   # equals the dev group's Core pin, which Unit Tests just ran, every step
   # after the resolver is skipped (a manual dispatch always runs).
   unit-tests-beta:
-    name: Unit Tests (beta Core, ${{ matrix.shard }})
+    name: Unit Tests (beta Core)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # The same split as the stable unit job above.
-        shard: ["1/2", "2/2"]
     container:
       # renovate: datasource=docker depName=ghcr.io/astral-sh/uv
       image: ghcr.io/astral-sh/uv:0.13.9-python3.14-trixie-slim
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
     - name: Restore apt download cache
@@ -672,6 +667,91 @@ jobs:
         if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d+([.]dev\d+|b\d+)?", beta):
             print(f"::error::Unexpected beta Core version: {beta}")
             raise SystemExit(1)
+
+        # The beta Core can move its integration pins ahead of this repo's
+        # stable lock. Read the authoritative Hass.io requirement from that
+        # exact Core tag rather than reusing the stable aiohasupervisor pin.
+        manifest_url = (
+            f"https://raw.githubusercontent.com/home-assistant/core/{beta}/"
+            "homeassistant/components/hassio/manifest.json"
+        )
+        manifest_request = urllib.request.Request(
+            manifest_url, headers={"User-Agent": "ha-mcp-ci"}
+        )
+        with urllib.request.urlopen(manifest_request, timeout=30) as reply:
+            hassio_manifest = json.load(reply)
+        supervisor_pins = [
+            requirement.split("==", 1)[1]
+            for requirement in hassio_manifest.get("requirements", [])
+            if requirement.startswith("aiohasupervisor==")
+        ]
+        if len(supervisor_pins) != 1:
+            print(
+                "::error::Expected one aiohasupervisor pin in beta Core Hass.io "
+                f"manifest, found {supervisor_pins}"
+            )
+            raise SystemExit(1)
+        aiohasupervisor = supervisor_pins[0]
+
+        # ZHA imports its runtime library at module import time in Core's
+        # integration tests. Resolve both packages from the same exact beta
+        # Core tag; the stable project lock may otherwise leave an older
+        # zha package installed, or no zha package at all.
+        zha_manifest_url = (
+            f"https://raw.githubusercontent.com/home-assistant/core/{beta}/"
+            "homeassistant/components/zha/manifest.json"
+        )
+        zha_request = urllib.request.Request(
+            zha_manifest_url, headers={"User-Agent": "ha-mcp-ci"}
+        )
+        with urllib.request.urlopen(zha_request, timeout=30) as reply:
+            zha_manifest = json.load(reply)
+        zha_pins: dict[str, str] = {}
+        for package in ("zha", "zha-quirks"):
+            matches = [
+                requirement.split("==", 1)[1]
+                for requirement in zha_manifest.get("requirements", [])
+                if requirement.startswith(f"{package}==")
+            ]
+            if len(matches) != 1 or not matches[0]:
+                print(
+                    f"::error::Expected one {package} pin in beta Core ZHA "
+                    f"manifest, found {matches}"
+                )
+                raise SystemExit(1)
+            zha_pins[package] = matches[0]
+        zha_version = zha_pins["zha"]
+        zha_quirks_version = zha_pins["zha-quirks"]
+
+        # The Conversation integration imports hassil during collection.
+        # Resolve its complete runtime requirement set from the same beta tag.
+        conversation_manifest_url = (
+            f"https://raw.githubusercontent.com/home-assistant/core/{beta}/"
+            "homeassistant/components/conversation/manifest.json"
+        )
+        conversation_request = urllib.request.Request(
+            conversation_manifest_url, headers={"User-Agent": "ha-mcp-ci"}
+        )
+        with urllib.request.urlopen(conversation_request, timeout=30) as reply:
+            conversation_manifest = json.load(reply)
+        conversation_pins: dict[str, str] = {}
+        for package in ("gazetteer-matcher", "hassil", "home-assistant-intents"):
+            matches = [
+                requirement.split("==", 1)[1]
+                for requirement in conversation_manifest.get("requirements", [])
+                if requirement.startswith(f"{package}==")
+            ]
+            if len(matches) != 1 or not matches[0]:
+                print(
+                    f"::error::Expected one {package} pin in beta Core Conversation "
+                    f"manifest, found {matches}"
+                )
+                raise SystemExit(1)
+            conversation_pins[package] = matches[0]
+        gazetteer_matcher_version = conversation_pins["gazetteer-matcher"]
+        hassil_version = conversation_pins["hassil"]
+        home_assistant_intents_version = conversation_pins["home-assistant-intents"]
+
         with open("pyproject.toml", "rb") as project:
             dev = tomllib.load(project)["dependency-groups"]["dev"]
         pins = [
@@ -686,7 +766,16 @@ jobs:
         if superfluous:
             print(f"::notice::Beta Core {beta} equals the stable pin; skipping the beta unit tests")
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-            out.write(f"version={beta}\nsuperfluous={str(superfluous).lower()}\n")
+            out.write(
+                f"version={beta}\n"
+                f"aiohasupervisor={aiohasupervisor}\n"
+                f"zha={zha_version}\n"
+                f"zha_quirks={zha_quirks_version}\n"
+                f"gazetteer_matcher={gazetteer_matcher_version}\n"
+                f"hassil={hassil_version}\n"
+                f"home_assistant_intents={home_assistant_intents_version}\n"
+                f"superfluous={str(superfluous).lower()}\n"
+            )
         PY
 
     - name: Install Python dependencies with the beta Core
@@ -694,12 +783,19 @@ jobs:
       if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
       env:
         BETA_CORE: ${{ steps.beta.outputs.version }}
+        AIOHASUPERVISOR: ${{ steps.beta.outputs.aiohasupervisor }}
+        ZHA: ${{ steps.beta.outputs.zha }}
+        ZHA_QUIRKS: ${{ steps.beta.outputs.zha_quirks }}
+        GAZETTEER_MATCHER: ${{ steps.beta.outputs.gazetteer_matcher }}
+        HASSIL: ${{ steps.beta.outputs.hassil }}
+        HOME_ASSISTANT_INTENTS: ${{ steps.beta.outputs.home_assistant_intents }}
       run: |
         uv sync --all-extras --dev
-        # The lock holds the stable Core. Core's test plugin is built from the
-        # same Core release, so both move to the beta together.
-        if ! uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE"; then
-          echo "::error::PyPI has no installable homeassistant and pytest-homeassistant $BETA_CORE"
+        # The lock holds stable Core and integration dependencies. Resolve the
+        # beta Core test plugin, Hass.io client, ZHA and Conversation runtime
+        # libraries from their manifests at that exact Core tag.
+        if ! uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE" "aiohasupervisor==$AIOHASUPERVISOR" "zha==$ZHA" "zha-quirks==$ZHA_QUIRKS" "gazetteer-matcher==$GAZETTEER_MATCHER" "hassil==$HASSIL" "home-assistant-intents==$HOME_ASSISTANT_INTENTS"; then
+          echo "::error::PyPI has no installable beta Core test requirements for $BETA_CORE"
           exit 1
         fi
         uv run --no-sync python -c \
@@ -719,15 +815,16 @@ jobs:
       run: cd tests/js && corepack npm ci
 
     # --no-sync throughout: a plain `uv run` re-syncs the venv to the lock and
-    # would quietly test the stable Core again.
+    # would quietly test the stable Core again. Unlike the stable lane, run this
+    # full suite without UNIT_TEST_SHARD: Syrupy 7 checks selected/collected
+    # tests at teardown and flags the custom deselection as incomplete snapshot
+    # detection. xdist still parallelizes execution; snapshot safety stays on.
     - name: Run unit tests on the beta Core
       if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
-      env:
-        UNIT_TEST_SHARD: ${{ matrix.shard }}
       run: uv run --no-sync pytest tests/src/unit/ -n logical --tb=short -q -rf
 
     - name: Run app tests on the beta Core
-      if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == '1/2' }}
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       run: >-
         uv run --no-sync pytest tests/addon/ -n logical --tb=short -q -rf
         --ignore=tests/addon/test_addon_startup.py
@@ -978,6 +1075,13 @@ jobs:
     # two containers run sequentially in this one job (observed ~50s per scenario),
     # so 30m still fits comfortably.
     timeout-minutes: 30
+    # This lane boots the released upstream stable component. Its hacs.json
+    # minimum is 2026.12.0b0, so the shared 2026.11.2 E2E image is too old.
+    # Keep this lane on the first stable Core release that satisfies that floor.
+    env:
+      # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
+      HA_IMAGE_GHCR: "ghcr.io/home-assistant/home-assistant:2026.12.0"
+      HA_TEST_IMAGE: "ghcr.io/home-assistant/home-assistant:2026.12.0"
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
