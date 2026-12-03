@@ -41,7 +41,7 @@ pytest_plugins = [
 # that thread before any test, so Core's leftover-thread check never sees it.
 importlib.import_module("quickjs")
 
-from tests.syrupy_diagnostics import pytest_testnodedown, record_syrupy_collection
+from tests.syrupy_diagnostics import pytest_testnodedown, record_syrupy_collection  # noqa: F401
 
 
 _ISOLATION_VARS = ("HA_MCP_CONFIG_DIR", "HA_MCP_DISABLE_SETTINGS_UI")
