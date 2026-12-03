@@ -42,9 +42,18 @@ def _run_async_tests_on_session_loop(session: Any, items: list[Any]) -> None:
         if is_async_test(item):
             item.add_marker(_SESSION_LOOP, append=False)
     e2e_dir = Path(__file__).parent
-    for fixturedefs in session._fixturemanager._arg2fixturedefs.values():
-        for fixturedef in fixturedefs:
-            func = fixturedef.func
+    fixturemanager = session._fixturemanager
+    get_all_fixture_defs = getattr(fixturemanager, "_get_all_fixture_defs", None)
+    if get_all_fixture_defs is not None:
+        fixturedefs = get_all_fixture_defs()
+    else:
+        fixturedefs = (
+            fixturedef
+            for definitions in fixturemanager._arg2fixturedefs.values()
+            for fixturedef in definitions
+        )
+    for fixturedef in fixturedefs:
+        func = fixturedef.func
             if not (
                 inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)
             ):
