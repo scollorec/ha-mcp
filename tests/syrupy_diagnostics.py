@@ -27,7 +27,7 @@ def pytest_collection_modifyitems(
             "input_count": len(items),
             "config_id": id(config),
             "syrupy_id": id(syrupy),
-            "hook_firstresult": config.pluginmanager.hook.pytest_collection_modifyitems.spec.opts.firstresult,
+            "hook_firstresult": config.pluginmanager.hook.pytest_collection_modifyitems.spec.opts.get("firstresult", False),
         }
     )
 
