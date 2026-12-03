@@ -98,8 +98,7 @@ def _validated_provider_auth_header(url: str, auth_type: str, auth_header: str) 
     """Validate provider-specific authentication metadata without storing secrets."""
     parsed_url = urlsplit(url)
     if auth_type == AUTH_STITCH_API_KEY and not (
-        parsed_url.scheme == "https"
-        and parsed_url.hostname == "stitch.googleapis.com"
+        parsed_url.scheme == "https" and parsed_url.hostname == "stitch.googleapis.com"
     ):
         raise ValueError("invalid_remote_mcp_providers")
     if auth_type == AUTH_API_KEY:
@@ -406,7 +405,9 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
 
         provider_ids = {provider["id"] for provider in providers}
         if not set(credentials).issubset(provider_ids):
-            return {OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"}
+            return {
+                OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"
+            }
         no_auth_ids = {
             provider["id"]
             for provider in providers
@@ -422,7 +423,9 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
             if item.strip()
         }
         if not clear_ids.issubset(provider_ids):
-            return {OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS: "invalid_remote_mcp_credentials"}
+            return {
+                OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS: "invalid_remote_mcp_credentials"
+            }
         core_entry = str(user_input.get(OPT_CORE_MCP_ENTRY_ID, "") or "")
         core_namespace = (
             str(user_input.get(OPT_CORE_MCP_NAMESPACE, "remote") or "remote")
