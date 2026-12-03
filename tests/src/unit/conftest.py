@@ -25,7 +25,6 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.typing import WebSocketGenerator
 
-
 # Core's own test plugin: the ``hass`` fixture, ``MockConfigEntry`` and its
 # socket/thread/task checks. pyproject.toml blocks its entry point so the E2E
 # tree never loads it. Nothing above imports Home Assistant: the plugin patches
@@ -77,9 +76,6 @@ def pytest_collection_finish(session: pytest.Session) -> None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = value
-    from tests import syrupy_diagnostics
-
-    syrupy_diagnostics.record_syrupy_collection(session)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
