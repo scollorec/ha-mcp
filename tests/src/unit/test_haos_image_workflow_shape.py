@@ -720,18 +720,28 @@ def test_pr_unit_beta_lane_runs_the_suites_on_the_beta_core() -> None:
         "${{ steps.beta.outputs.aiohasupervisor }}"
     )
     assert install["env"]["ZHA"] == "${{ steps.beta.outputs.zha }}"
-    assert install["env"]["ZHA_QUIRKS"] == (
-        "${{ steps.beta.outputs.zha_quirks }}"
+    assert install["env"]["ZHA_QUIRKS"] == ("${{ steps.beta.outputs.zha_quirks }}")
+    assert install["env"]["GAZETTEER_MATCHER"] == (
+        "${{ steps.beta.outputs.gazetteer_matcher }}"
+    )
+    assert install["env"]["HASSIL"] == "${{ steps.beta.outputs.hassil }}"
+    assert install["env"]["HOME_ASSISTANT_INTENTS"] == (
+        "${{ steps.beta.outputs.home_assistant_intents }}"
     )
     assert "homeassistant/components/hassio/manifest.json" in resolve["run"]
     assert "aiohasupervisor==" in resolve["run"]
     assert "homeassistant/components/zha/manifest.json" in resolve["run"]
     assert '("zha", "zha-quirks")' in resolve["run"]
+    assert "homeassistant/components/conversation/manifest.json" in resolve["run"]
+    assert '("gazetteer-matcher", "hassil", "home-assistant-intents")' in resolve["run"]
     for package in ("homeassistant", "pytest-homeassistant"):
         assert f'"{package}==$BETA_CORE"' in install["run"], package
     assert '"aiohasupervisor==$AIOHASUPERVISOR"' in install["run"]
     assert '"zha==$ZHA"' in install["run"]
     assert '"zha-quirks==$ZHA_QUIRKS"' in install["run"]
+    assert '"gazetteer-matcher==$GAZETTEER_MATCHER"' in install["run"]
+    assert '"hassil==$HASSIL"' in install["run"]
+    assert '"home-assistant-intents==$HOME_ASSISTANT_INTENTS"' in install["run"]
 
     suites = [step for step in later if "pytest tests/" in str(step.get("run", ""))]
     assert {step["run"].split()[4] for step in suites} == {
