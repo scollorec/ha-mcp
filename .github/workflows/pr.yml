@@ -1040,6 +1040,13 @@ jobs:
     # two containers run sequentially in this one job (observed ~50s per scenario),
     # so 30m still fits comfortably.
     timeout-minutes: 30
+    # This lane boots the released upstream stable component. Its hacs.json
+    # minimum is 2026.12.0b0, so the shared 2026.11.2 E2E image is too old.
+    # Keep this lane on the first stable Core release that satisfies that floor.
+    env:
+      # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
+      HA_IMAGE_GHCR: "ghcr.io/home-assistant/home-assistant:2026.12.0"
+      HA_TEST_IMAGE: "ghcr.io/home-assistant/home-assistant:2026.12.0"
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
