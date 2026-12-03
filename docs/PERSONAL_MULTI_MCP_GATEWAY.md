@@ -96,67 +96,62 @@ Leave the registry field untouched when editing unrelated settings; HA-MCP prese
 - Pull request: [#5 — Add multi-provider MCP gateway with Google Stitch support](https://github.com/scollorec/ha-mcp/pull/5).
 - PR state: **Open, draft**, targeting `master`.
 - Working branch: `feat/multi-mcp-provider-registry`.
-- Latest inspected branch head: `d167dd2584fb213727073d1b456a10a2b26c0330`.
+- Latest inspected branch head: [`f652aa7`](https://github.com/scollorec/ha-mcp/commit/f652aa7beaf748826a6c1052b424aac3746fc993).
 - The repository README points to this file as the canonical architecture and implementation-status document. There is no separate root-level `handover.md` in this branch.
 
-Recent commits on the PR:
+Recent remediation commits on the PR:
 
 | Commit | Purpose |
 |---|---|
-| `2d15fa5` | First remediation: provider validation, config-flow refactor, translation descriptions and CI failures. |
-| [`9cf0e09`](https://github.com/scollorec/ha-mcp/commit/9cf0e090884686024870f1b156122439b713fab6) | Fix registry comparison to compare JSON meaning, correct import/lint issues, and change the beta unit lane to run without the custom shard filter. |
-| [`d167dd2`](https://github.com/scollorec/ha-mcp/commit/d167dd2584fb213727073d1b456a10a2b26c0330) | Update the unit-sharding workflow contract tests to reflect the unsharded beta run. |
+| [`fe927c3`](https://github.com/scollorec/ha-mcp/commit/fe927c38cd7938dc4d18b29acd1923614b96b12e) and [`823f5e5`](https://github.com/scollorec/ha-mcp/commit/823f5e5a4aa162f6dbf97a151b7c38af09b75265) | Remove the raw Stitch endpoint URL from both integration translation descriptions; Hassfest subsequently reports zero invalid integrations. |
+| [`a4aaf49`](https://github.com/scollorec/ha-mcp/commit/a4aaf49dc66ed2dc3cf4c0c361cd37360f7c12c4) | Update the beta workflow-shape test to assert the current unsharded app-test condition. |
+| [`cb8b161`](https://github.com/scollorec/ha-mcp/commit/cb8b16102d8bc7e8273d0142d80f1e131d837627), [`9eda7e6`](https://github.com/scollorec/ha-mcp/commit/9eda7e65d13186aea36834f01e689a5b5037b3e6), [`59e6c37`](https://github.com/scollorec/ha-mcp/commit/59e6c375416894fc26861838046c118ed75be3ab), [`c89e41d`](https://github.com/scollorec/ha-mcp/commit/c89e41d587c2fdd40a0f6203c547ba715811fcca) and [`f652aa7`](https://github.com/scollorec/ha-mcp/commit/f652aa7beaf748826a6c1052b424aac3746fc993) | Apply the formatter changes reported by the changed-file Ruff check. |
 
 ### Latest CI results
 
-The latest completed validation is for branch head `d167dd2` (2 December 2026, GitHub Actions run timestamps in UTC). It is **not green**.
+The latest inspected validation is for branch head `f652aa7` (3 December 2026, GitHub Actions timestamps in UTC). The overall PR validation is **not green**; several jobs were still running when this handover was updated.
 
 | Check | Result | Detail |
 |---|---|---|
-| CodeQL Code Quality | **Passed** | [Run 46979635323](https://github.com/scollorec/ha-mcp/actions/runs/46979635323). |
-| Site checks | **Passed** | Astro check, accessibility lint and site checks completed successfully. |
+| CodeQL Code Quality | **Passed** | [Run 47093157149](https://github.com/scollorec/ha-mcp/actions/runs/47093157149). |
+| Site checks | **Passed** | Astro check and accessibility lint completed successfully. |
 | Component Version Gate | **Passed** | Component version and server pin match. |
 | Docker & Add-on Validation | **Passed** | Packaging/add-on validation completed successfully. |
-| Standard E2E matrix | **Passed** | x64, ARM64, embedded, update-path variants all passed; the E2E Validation Gate passed. |
-| Unit Tests (1/2) | **Passed** | Stable unit shard 1 passed. |
-| Unit Tests (2/2) | **Failed** | 8,524 passed and 80 skipped; one workflow-shape assertion failed because it still expects the previous beta app-test condition. |
-| Unit Tests (beta Core) | **Failed** | Syrupy reports selected tests absent from collected items: 834 during the unit suite and 419 during the add-on suite. |
-| Fast Checks | **Failed** | Ruff lint progressed past its check; the changed-file `ruff format --check` rejected four files (listed below). |
-| HAOS E2E (in-addon) | **Passed** | The in-addon lane completed successfully. |
-| HAOS E2E (external and embedded) | **Failed** | Both image-build paths received Supervisor HTTP 500 from `supervisor/api post /core/update`. |
+| Fast Checks | **Passed** | Ruff and the integration validation completed; Hassfest reported `Invalid integrations: 0`. |
+| Unit Tests (1/2) | **Running** | Stable unit shard 1 had not completed at the time of inspection. |
+| Unit Tests (2/2) | **Running** | Stable unit shard 2, including the updated workflow-shape contract test, had not completed at the time of inspection. |
+| Unit Tests (beta Core) | **Failed** | The unit suite reports 834 selected tests missing from Syrupy's collected-item set; the add-on suite reports 419. Both warnings fail the job. |
+| Standard E2E matrix | **Running** | x64, ARM64, embedded and update-path lanes had not completed at the time of inspection. |
+| HAOS E2E Tests | **Running** | Embedded, external and in-addon lanes had not completed at the time of inspection. |
 
 Relevant workflow links:
 
-- [PR Validation Pipeline — failed](https://github.com/scollorec/ha-mcp/actions/runs/46979635492)
-- [CodeQL Code Quality — passed](https://github.com/scollorec/ha-mcp/actions/runs/46979635323)
-- [HAOS E2E Tests — failed](https://github.com/scollorec/ha-mcp/actions/runs/46979635643)
+- [PR Validation Pipeline — run 47093157120](https://github.com/scollorec/ha-mcp/actions/runs/47093157120).
+- [CodeQL Code Quality — passed, run 47093157149](https://github.com/scollorec/ha-mcp/actions/runs/47093157149).
+- [HAOS E2E Tests — run 47093157229](https://github.com/scollorec/ha-mcp/actions/runs/47093157229).
 
 ### Remaining CI work
 
-1. **Ruff formatting:** run the repository-pinned formatter and recheck these changed files:
-   - `custom_components/ha_mcp_tools/remote_mcp.py`
-   - `tests/src/unit/test_config_flow_server_options.py`
-   - `tests/src/unit/test_remote_mcp.py`
-   - `tests/src/unit/test_unit_test_shards.py`
+1. **Beta-Core Syrupy mismatch:** the beta job now deliberately runs without the custom `UNIT_TEST_SHARD` filter, but the warning remains. The latest logs show the beta environment upgraded to Pytest 9.2.0, Syrupy 7.0.2 and pytest-xdist 3.8.0; xdist reports four workers. The warning affects 834 unit tests and 419 add-on tests. Investigate the collection/report merge and the interaction between the beta versions and xdist. Do not silence the warning, disable unused-snapshot detection, or claim the beta suite passed.
 
-2. **Stable unit workflow contract:** update `tests/src/unit/test_haos_image_workflow_shape.py::test_pr_unit_beta_lane_runs_the_suites_on_the_beta_core`. It currently accepts only the old beta app-test condition containing `matrix.shard == '1/2'`; the new unsharded beta job correctly uses the successful-install condition without a matrix reference. Preserve the guard that app tests run only once and only after beta dependencies install.
+2. **Stable unit suite:** wait for both stable shards to complete on the current head. Confirm that the updated workflow-shape assertion passes and that there are no new regressions from the provider-registry changes.
 
-3. **Beta-Core Syrupy warning:** the beta unit invocation reports 834 selected tests missing from collected items; the separate add-on invocation reports 419. Removing `UNIT_TEST_SHARD` from the beta unit invocation did not resolve this. Investigate the selected/collected set across pytest invocations, xdist workers and the Syrupy session finalizer. Do not silence the warning or disable unused-snapshot detection as a workaround.
+3. **HAOS image preparation:** the previous HAOS run had both external and embedded image-build paths receive Supervisor HTTP 500 from `supervisor/api post /core/update`; the in-addon lane passed. The latest HAOS run is still in progress. If the error recurs, inspect its diagnostics and serial-log artifacts before changing the image preparation workflow. Keep this separate from provider-registry logic.
 
-4. **HAOS image preparation:** both failing lanes boot Home Assistant Core 2026.12.0 and request an update/downgrade to 2026.11.2. Supervisor returns `500 Internal Server Error — Server got itself in trouble` on `/core/update`. The in-addon lane passed, and the standard container/embedded E2E matrix passed. Keep this failure separate from the provider-registry logic; inspect the HAOS diagnostics/serial log artifacts and retry the image-build path after the cause is understood.
-
-5. Re-run the full PR Validation Pipeline and HAOS E2E workflow after fixes. Keep PR #5 in draft until required checks are green and the implementation has been reviewed.
+4. **Complete validation:** re-run any failed or inconclusive jobs after fixes. Keep PR #5 in draft until the required checks are green and the implementation has been reviewed.
 
 ### Implementation status
 
-The feature branch contains the multi-provider registry and security controls described above. The provider registry and credentials are exercised by unit tests, but real upstream interoperability has **not** yet been verified in a disposable Home Assistant environment:
+The feature branch contains the multi-provider registry and security controls described above. The translation/Hassfest and changed-file formatting blockers found in the previous CI run have been corrected. Fast Checks and CodeQL now pass on `f652aa7`.
+
+The provider registry and credentials are exercised by unit tests, but real upstream interoperability has **not** yet been verified in a disposable Home Assistant environment:
 
 - No Google Stitch API key has been entered into the integration.
 - No Stitch tool discovery or real Stitch tool invocation has been confirmed.
 - No Fedora workstation provider connection has been tested through this branch.
 - Passing standard E2E verifies the existing HA-MCP E2E topologies; it does not demonstrate connectivity to the user's Stitch or Fedora servers.
 
-The beta workflow change deliberately retains Syrupy snapshot checks and xdist parallel execution. The stable unit suite remains split across two shards; only the beta suite runs unsharded to avoid the custom post-collection shard filter.
+The beta workflow still runs without the custom shard filter and retains xdist. Its snapshot warning remains an open blocker; no snapshot checks have been disabled.
 
 ### Development-environment procedure
 
@@ -190,16 +185,16 @@ No live configuration, credential or restart operation has been made as part of 
 - [x] Legacy single-provider configuration remains supported.
 - [x] Provider-specific authentication and endpoint validation tests added.
 - [x] Initial CI failures triaged and remediation commits pushed to PR #5.
-- [x] CodeQL Code Quality passed on `d167dd2`.
-- [x] Standard PR E2E matrix and E2E Validation Gate passed on `d167dd2`.
-- [x] Site checks, Component Version Gate and Docker & Add-on Validation passed.
-- [x] Stable unit shard 1 passed.
-- [ ] Format the four files identified by Ruff's changed-file format check.
-- [ ] Update the beta workflow-shape test to assert the unsharded app-test condition.
+- [x] Translation descriptions corrected; Hassfest reports zero invalid integrations on `f652aa7`.
+- [x] Changed-file Ruff formatting check passes on `f652aa7`.
+- [x] Fast Checks passed on `f652aa7`.
+- [x] CodeQL Code Quality passed on `f652aa7`.
+- [x] Site checks, Component Version Gate and Docker & Add-on Validation passed on `f652aa7`.
+- [x] Beta workflow-shape test updated to assert the current unsharded app-test condition; confirmation from the stable unit run is pending.
+- [ ] Pass both stable unit shards and confirm the workflow-shape test.
 - [ ] Resolve Syrupy selected/collected mismatch in both beta unit and add-on test invocations without disabling snapshot safety.
-- [ ] Investigate and resolve the HAOS Supervisor `/core/update` HTTP 500 in the external and embedded image-build lanes.
-- [ ] Pass both stable unit shards and the beta-Core suite.
-- [ ] Pass Fast Checks and the full required PR validation.
+- [ ] Complete the standard PR E2E matrix and HAOS E2E workflow; diagnose any recurring Supervisor `/core/update` HTTP 500.
+- [ ] Pass Fast Checks and the full required PR validation on the final branch head.
 - [ ] Run the disposable Home Assistant environment against this branch.
 - [ ] Configure Stitch and verify discovery plus a real tool invocation.
 - [ ] Configure Fedora as an independent upstream and verify discovery plus a real tool invocation.
