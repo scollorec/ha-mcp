@@ -54,17 +54,17 @@ def _run_async_tests_on_session_loop(session: Any, items: list[Any]) -> None:
         )
     for fixturedef in fixturedefs:
         func = fixturedef.func
-            if not (
-                inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)
-            ):
-                continue
-            if getattr(func, "_loop_scope", None) is not None:
-                continue
-            source = inspect.getsourcefile(func)
-            if source and Path(source).is_relative_to(e2e_dir):
-                # A class fixture is a bound method; its attributes live on
-                # the function, which pytest-asyncio's getattr reads through.
-                getattr(func, "__func__", func)._loop_scope = "session"
+        if not (
+            inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)
+        ):
+            continue
+        if getattr(func, "_loop_scope", None) is not None:
+            continue
+        source = inspect.getsourcefile(func)
+        if source and Path(source).is_relative_to(e2e_dir):
+            # A class fixture is a bound method; its attributes live on
+            # the function, which pytest-asyncio's getattr reads through.
+            getattr(func, "__func__", func)._loop_scope = "session"
 
 
 def _move_haos_tls_items_last(items: list[Any]) -> None:
