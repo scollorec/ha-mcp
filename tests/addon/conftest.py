@@ -7,7 +7,6 @@ for why the plugin is loaded here rather than from its entry point.
 
 import pytest
 
-from tests import syrupy_diagnostics
 
 pytest_plugins = [
     "pytest_homeassistant.plugins",
@@ -25,4 +24,6 @@ def hass_config_dir(hass_tmp_config_dir: str) -> str:
 @pytest.hookimpl(trylast=True)
 def pytest_collection_finish(session: pytest.Session) -> None:
     """Capture Syrupy's per-worker collection state before xdist merges reports."""
+    from tests import syrupy_diagnostics
+
     syrupy_diagnostics.record_syrupy_collection(session)
