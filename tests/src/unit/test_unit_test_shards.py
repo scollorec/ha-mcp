@@ -66,9 +66,7 @@ def test_the_beta_job_runs_the_complete_suite_without_custom_sharding() -> None:
     """Keep Syrupy 7's selected/collected snapshot completeness check enabled."""
     job = _jobs()["unit-tests-beta"]
     (run,) = [
-        step
-        for step in job["steps"]
-        if "pytest tests/src/unit/" in step.get("run", "")
+        step for step in job["steps"] if "pytest tests/src/unit/" in step.get("run", "")
     ]
     assert "strategy" not in job
     assert "UNIT_TEST_SHARD" not in run.get("env", {})
