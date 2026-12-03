@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 
@@ -21,7 +22,7 @@ def record_syrupy_collection(session: Any) -> None:
         for implementation in config.pluginmanager.hook.pytest_collection_modifyitems.get_hookimpls()
     ]
     diagnostic = {
-        "worker": __import__("os").environ.get("PYTEST_XDIST_WORKER", "controller"),
+        "worker": os.environ.get("PYTEST_XDIST_WORKER", "controller"),
         "session_items": len(session.items),
         "syrupy_collected": len(collected_ids),
         "syrupy_selected": len(selected_ids),
