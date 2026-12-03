@@ -667,6 +667,32 @@ jobs:
         if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d+([.]dev\d+|b\d+)?", beta):
             print(f"::error::Unexpected beta Core version: {beta}")
             raise SystemExit(1)
+
+        # The beta Core can move its integration pins ahead of this repo's
+        # stable lock. Read the authoritative Hass.io requirement from that
+        # exact Core tag rather than reusing the stable aiohasupervisor pin.
+        manifest_url = (
+            f"https://raw.githubusercontent.com/home-assistant/core/{beta}/"
+            "homeassistant/components/hassio/manifest.json"
+        )
+        manifest_request = urllib.request.Request(
+            manifest_url, headers={"User-Agent": "ha-mcp-ci"}
+        )
+        with urllib.request.urlopen(manifest_request, timeout=30) as reply:
+            hassio_manifest = json.load(reply)
+        supervisor_pins = [
+            requirement.split("==", 1)[1]
+            for requirement in hassio_manifest.get("requirements", [])
+            if requirement.startswith("aiohasupervisor==")
+        ]
+        if len(supervisor_pins) != 1:
+            print(
+                "::error::Expected one aiohasupervisor pin in beta Core Hass.io "
+                f"manifest, found {supervisor_pins}"
+            )
+            raise SystemExit(1)
+        aiohasupervisor = supervisor_pins[0]
+
         with open("pyproject.toml", "rb") as project:
             dev = tomllib.load(project)["dependency-groups"]["dev"]
         pins = [
@@ -681,7 +707,11 @@ jobs:
         if superfluous:
             print(f"::notice::Beta Core {beta} equals the stable pin; skipping the beta unit tests")
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-            out.write(f"version={beta}\nsuperfluous={str(superfluous).lower()}\n")
+            out.write(
+                f"version={beta}\n"
+                f"aiohasupervisor={aiohasupervisor}\n"
+                f"superfluous={str(superfluous).lower()}\n"
+            )
         PY
 
     - name: Install Python dependencies with the beta Core
@@ -689,12 +719,14 @@ jobs:
       if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
       env:
         BETA_CORE: ${{ steps.beta.outputs.version }}
+        AIOHASUPERVISOR: ${{ steps.beta.outputs.aiohasupervisor }}
       run: |
         uv sync --all-extras --dev
         # The lock holds the stable Core. Core's test plugin is built from the
-        # same Core release, so both move to the beta together.
-        if ! uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE"; then
-          echo "::error::PyPI has no installable homeassistant and pytest-homeassistant $BETA_CORE"
+        # same Core release, and Hass.io's integration requirement is read from
+        # that exact Core tag so the beta cannot import against the stable pin.
+        if ! uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE" "aiohasupervisor==$AIOHASUPERVISOR"; then
+          echo "::error::PyPI has no installable beta Core test requirements for $BETA_CORE"
           exit 1
         fi
         uv run --no-sync python -c \
