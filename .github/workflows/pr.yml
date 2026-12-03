@@ -698,7 +698,7 @@ jobs:
         # Core tag; the stable project lock may otherwise leave an older
         # zha package installed, or no zha package at all.
         zha_manifest_url = (
-            f"https://raw.githubusercontent.com/home-assistant/core/${beta}/"
+            f"https://raw.githubusercontent.com/home-assistant/core/{beta}/"
             "homeassistant/components/zha/manifest.json"
         )
         zha_request = urllib.request.Request(
