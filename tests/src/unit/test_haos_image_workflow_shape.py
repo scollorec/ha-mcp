@@ -757,7 +757,7 @@ def test_pr_update_path_uses_core_supported_by_released_component() -> None:
         "the Docker pull/cache image and testcontainers fixture must use one tag"
     )
     version = image.rsplit(":", 1)[1]
-    assert re.fullmatch(r"\\d{4}\\.\\d{1,2}\\.\\d+", version), version
+    assert re.fullmatch(r"\d{4}\.\d{1,2}\.\d+", version), version
     assert tuple(int(part) for part in version.split(".")) >= (2026, 12, 0), (
         "the upstream stable component's hacs.json declares Home Assistant "
         "2026.12.0b0 as its minimum"
