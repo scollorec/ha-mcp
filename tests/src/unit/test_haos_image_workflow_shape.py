@@ -719,11 +719,19 @@ def test_pr_unit_beta_lane_runs_the_suites_on_the_beta_core() -> None:
     assert install["env"]["AIOHASUPERVISOR"] == (
         "${{ steps.beta.outputs.aiohasupervisor }}"
     )
+    assert install["env"]["ZHA"] == "${{ steps.beta.outputs.zha }}"
+    assert install["env"]["ZHA_QUIRKS"] == (
+        "${{ steps.beta.outputs.zha_quirks }}"
+    )
     assert "homeassistant/components/hassio/manifest.json" in resolve["run"]
     assert "aiohasupervisor==" in resolve["run"]
+    assert "homeassistant/components/zha/manifest.json" in resolve["run"]
+    assert '("zha", "zha-quirks")' in resolve["run"]
     for package in ("homeassistant", "pytest-homeassistant"):
         assert f'"{package}==$BETA_CORE"' in install["run"], package
     assert '"aiohasupervisor==$AIOHASUPERVISOR"' in install["run"]
+    assert '"zha==$ZHA"' in install["run"]
+    assert '"zha-quirks==$ZHA_QUIRKS"' in install["run"]
 
     suites = [step for step in later if "pytest tests/" in str(step.get("run", ""))]
     assert {step["run"].split()[4] for step in suites} == {
