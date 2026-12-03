@@ -10,6 +10,7 @@ import pytest
 _COLLECTION_CALLS: list[dict[str, Any]] = []
 _FILTER_CALLS: list[dict[str, Any]] = []
 _SYRUPY_HOOK_CALLS: list[dict[str, Any]] = []
+_DIAGNOSTIC_WRAPPER_CALLS: list[dict[str, Any]] = []
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
@@ -21,6 +22,14 @@ def pytest_collection_modifyitems(
     _COLLECTION_CALLS.clear()
     _FILTER_CALLS.clear()
     _SYRUPY_HOOK_CALLS.clear()
+    _DIAGNOSTIC_WRAPPER_CALLS.append(
+        {
+            "input_count": len(items),
+            "config_id": id(config),
+            "syrupy_id": id(syrupy),
+            "hook_firstresult": config.pluginmanager.hook.pytest_collection_modifyitems.spec.opts.firstresult,
+        }
+    )
 
     original_collect_items = syrupy.collect_items
     original_filter_valid_items = syrupy.filter_valid_items
@@ -117,6 +126,7 @@ def record_syrupy_collection(session: pytest.Session) -> None:
         "collect_items_calls": _COLLECTION_CALLS,
         "filter_valid_items_calls": _FILTER_CALLS,
         "syrupy_hook_calls": _SYRUPY_HOOK_CALLS,
+        "diagnostic_wrapper_calls": _DIAGNOSTIC_WRAPPER_CALLS,
         "collection_hooks": hook_implementations,
     }
     workeroutput = getattr(config, "workeroutput", None)
