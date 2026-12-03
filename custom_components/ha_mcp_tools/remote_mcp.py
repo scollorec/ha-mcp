@@ -414,7 +414,9 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
             if provider["auth_type"] == AUTH_NONE
         }
         if set(credentials).intersection(no_auth_ids):
-            return {OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"}
+            return {
+                OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"
+            }
         clear_ids = {
             item.strip().lower()
             for item in str(
