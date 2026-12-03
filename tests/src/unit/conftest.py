@@ -41,6 +41,8 @@ pytest_plugins = [
 # that thread before any test, so Core's leftover-thread check never sees it.
 importlib.import_module("quickjs")
 
+from tests.syrupy_diagnostics import pytest_testnodedown, record_syrupy_collection
+
 
 _ISOLATION_VARS = ("HA_MCP_CONFIG_DIR", "HA_MCP_DISABLE_SETTINGS_UI")
 _SESSION_DATA_DIR = ""
@@ -68,69 +70,13 @@ def pytest_configure(config: pytest.Config) -> None:
     logging.getLogger().setLevel(logging.DEBUG)
 
 
-@pytest.hookimpl(trylast=True)
 def pytest_collection_finish(session: pytest.Session) -> None:
-    """Restore collection environment and capture Syrupy's per-worker item sets."""
     for name, value in _PREVIOUS_ENV.items():
         if value is None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = value
-    _record_syrupy_collection(session)
-
-
-def _record_syrupy_collection(session: pytest.Session) -> None:
-    """Record raw and selected item IDs before xdist merges worker reports."""
-    config = session.config
-    syrupy = getattr(config, "_syrupy", None)
-    if syrupy is None:
-        return
-    collected_ids = set(getattr(syrupy, "_collected_items", {}))
-    selected_ids = set(getattr(syrupy, "_selected_items", {}))
-    missing = sorted(selected_ids - collected_ids)
-    diagnostic = {
-        "worker": os.environ.get("PYTEST_XDIST_WORKER", "controller"),
-        "session_items": len(session.items),
-        "syrupy_collected": len(collected_ids),
-        "syrupy_selected": len(selected_ids),
-        "missing": len(missing),
-        "collected_examples": sorted(collected_ids)[:3],
-        "selected_examples": sorted(selected_ids)[:3],
-        "missing_examples": missing[:5],
-    }
-    workeroutput = getattr(config, "workeroutput", None)
-    if isinstance(workeroutput, dict):
-        workeroutput["ha_mcp_syrupy_collection"] = diagnostic
-    reporter = config.pluginmanager.get_plugin("terminalreporter")
-    if reporter is not None:
-        reporter.write_line(f"HA-MCP-SYRUPY-COLLECTION {diagnostic!r}")
-
-
-@pytest.hookimpl(optionalhook=True)
-def pytest_testnodedown(node: Any, error: Any) -> None:
-    """Print worker-level collection diagnostics on the xdist controller."""
-    diagnostic = getattr(node, "workeroutput", {}).get("ha_mcp_syrupy_collection")
-    if diagnostic is not None:
-        reporter = node.config.pluginmanager.get_plugin("terminalreporter")
-        if reporter is not None:
-            reporter.write_line(f"HA-MCP-SYRUPY-WORKER {diagnostic!r}")
-
-
-def pytest_collection_modifyitems(
-    config: pytest.Config, items: list[pytest.Item]
-) -> None:
-    """Keep this runner's share of the suite (``UNIT_TEST_SHARD``, set in CI)."""
-    shard = os.environ.get("UNIT_TEST_SHARD")
-    if not shard:
-        return
-    from ._shards import in_shard
-
-    kept: list[pytest.Item] = []
-    dropped: list[pytest.Item] = []
-    for item in items:
-        (kept if in_shard(item.nodeid, shard) else dropped).append(item)
-    config.hook.pytest_deselected(items=dropped)
-    items[:] = kept
+    record_syrupy_collection(session)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
