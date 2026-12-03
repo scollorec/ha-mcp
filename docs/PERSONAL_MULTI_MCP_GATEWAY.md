@@ -96,7 +96,7 @@ Leave the registry field untouched when editing unrelated settings; HA-MCP prese
 - Pull request: [#5 — Add multi-provider MCP gateway with Google Stitch support](https://github.com/scollorec/ha-mcp/pull/5).
 - PR state: **Open, draft**, targeting `master`.
 - Working branch: `feat/multi-mcp-provider-registry`.
-- Latest inspected branch head: [`f652aa7`](https://github.com/scollorec/ha-mcp/commit/f652aa7beaf748826a6c1052b424aac3746fc993).
+- Latest branch head: [`5381581`](https://github.com/scollorec/ha-mcp/commit/53815819fb2624cfec32acf9e1910803397aefe7) (this handover update only). Latest code/CI validation head: [`f652aa7`](https://github.com/scollorec/ha-mcp/commit/f652aa7beaf748826a6c1052b424aac3746fc993).
 - The repository README points to this file as the canonical architecture and implementation-status document. There is no separate root-level `handover.md` in this branch.
 
 Recent remediation commits on the PR:
@@ -105,6 +105,7 @@ Recent remediation commits on the PR:
 |---|---|
 | [`fe927c3`](https://github.com/scollorec/ha-mcp/commit/fe927c38cd7938dc4d18b29acd1923614b96b12e) and [`823f5e5`](https://github.com/scollorec/ha-mcp/commit/823f5e5a4aa162f6dbf97a151b7c38af09b75265) | Remove the raw Stitch endpoint URL from both integration translation descriptions; Hassfest subsequently reports zero invalid integrations. |
 | [`a4aaf49`](https://github.com/scollorec/ha-mcp/commit/a4aaf49dc66ed2dc3cf4c0c361cd37360f7c12c4) | Update the beta workflow-shape test to assert the current unsharded app-test condition. |
+| [`5381581`](https://github.com/scollorec/ha-mcp/commit/53815819fb2624cfec32acf9e1910803397aefe7) | Update this handover with the latest CI results and remediation status. |
 | [`cb8b161`](https://github.com/scollorec/ha-mcp/commit/cb8b16102d8bc7e8273d0142d80f1e131d837627), [`9eda7e6`](https://github.com/scollorec/ha-mcp/commit/9eda7e65d13186aea36834f01e689a5b5037b3e6), [`59e6c37`](https://github.com/scollorec/ha-mcp/commit/59e6c375416894fc26861838046c118ed75be3ab), [`c89e41d`](https://github.com/scollorec/ha-mcp/commit/c89e41d587c2fdd40a0f6203c547ba715811fcca) and [`f652aa7`](https://github.com/scollorec/ha-mcp/commit/f652aa7beaf748826a6c1052b424aac3746fc993) | Apply the formatter changes reported by the changed-file Ruff check. |
 
 ### Latest CI results
