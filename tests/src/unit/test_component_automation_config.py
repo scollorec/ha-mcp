@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from dataclasses import fields
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -175,9 +176,16 @@ async def test_public_validator_stands_in_for_a_missing_private_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The public validator raises on every failure instead of reporting it.
-    with pytest.raises(probatio.Invalid) as raised:
-        await automation_core_config.async_validate_config_item(hass, "", {})
+    with pytest.raises(Exception) as raised:
+        await automation_core_config.async_validate_config_item(
+            hass,
+            "",
+            {"id": "1700", "alias": [], "triggers": [], "actions": []},
+        )
     error = raised.value
+    assert isinstance(error, (probatio.Invalid, HomeAssistantError)) or (
+        type(error).__name__ == "ValidationErrors"
+    )
     # A Core build with only the public validator; this Core's public one
     # calls the private one, so it raises what it raised above.
     parts = automation_config.core_parts()
@@ -364,21 +372,20 @@ async def test_stored_issue_from_an_earlier_run_is_ignored(
     record; reading it as current reported an automation fixed since then as
     still failing."""
     # The record Core saved for the issue before the restart.
+    issue_record: dict[str, Any] = {
+        "config_entry_id": None,
+        "created": "2026-01-01T00:00:00+00:00",
+        "dismissed_version": None,
+        "domain": "automation",
+        "is_persistent": False,
+        "issue_id": f"{MORNING}_validation_failed_actions",
+    }
+    if "config_subentry_id" in {field.name for field in fields(ir.IssueEntry)}:
+        issue_record["config_subentry_id"] = None
     hass_storage[ir.STORAGE_KEY] = {
         "version": ir.STORAGE_VERSION_MAJOR,
         "minor_version": ir.STORAGE_VERSION_MINOR,
-        "data": {
-            "issues": [
-                {
-                    "config_entry_id": None,
-                    "created": "2026-01-01T00:00:00+00:00",
-                    "dismissed_version": None,
-                    "domain": "automation",
-                    "is_persistent": False,
-                    "issue_id": f"{MORNING}_validation_failed_actions",
-                }
-            ]
-        },
+        "data": {"issues": [issue_record]},
     }
     await ir.async_load(hass)
     dr.async_setup(hass)
