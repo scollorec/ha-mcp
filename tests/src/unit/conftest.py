@@ -25,7 +25,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.typing import WebSocketGenerator
 
-from tests.syrupy_diagnostics import pytest_testnodedown, record_syrupy_collection  # noqa: F401
+from tests import syrupy_diagnostics
 
 # Core's own test plugin: the ``hass`` fixture, ``MockConfigEntry`` and its
 # socket/thread/task checks. pyproject.toml blocks its entry point so the E2E
@@ -37,12 +37,12 @@ pytest_plugins = [
     "tests.core_stand_in_guard",
     "tests.src.unit._core_client",
     "tests.src.unit._settings_script",
+    "tests.syrupy_diagnostics",
 ]
 
 # quickjs starts its shared worker thread on import; importing it here starts
 # that thread before any test, so Core's leftover-thread check never sees it.
 importlib.import_module("quickjs")
-
 
 
 _ISOLATION_VARS = ("HA_MCP_CONFIG_DIR", "HA_MCP_DISABLE_SETTINGS_UI")
@@ -78,7 +78,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = value
-    record_syrupy_collection(session)
+    syrupy_diagnostics.record_syrupy_collection(session)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
