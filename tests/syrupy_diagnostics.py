@@ -34,7 +34,7 @@ def pytest_sessionstart(session: pytest.Session) -> Generator[None, Any, None]:
         _COLLECTION_CALLS[-1]["collected_after"] = len(syrupy._collected_items)
 
     def filter_valid_items(items: list[pytest.Item]) -> list[pytest.Item]:
-        valid_items = original_filter_valid_items(items)
+        valid_items = list(original_filter_valid_items(items))
         _FILTER_CALLS.append(
             {
                 "input_count": len(items),
