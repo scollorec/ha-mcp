@@ -746,3 +746,19 @@ def test_pr_unit_beta_lane_runs_the_suites_on_the_beta_core() -> None:
             assert step["if"] == (
                 "${{ !cancelled() && steps.install.outcome == 'success' }}"
             ), step["name"]
+
+
+def test_pr_update_path_uses_core_supported_by_released_component() -> None:
+    """The stable-tag component's declared Core floor must be met by its image."""
+    job = _workflow(_WORKFLOW_DIR / "pr.yml")["jobs"]["e2e-validation-update-path"]
+    image = job["env"]["HA_IMAGE_GHCR"]
+    assert image.startswith("ghcr.io/home-assistant/home-assistant:")
+    assert job["env"]["HA_TEST_IMAGE"] == image, (
+        "the Docker pull/cache image and testcontainers fixture must use one tag"
+    )
+    version = image.rsplit(":", 1)[1]
+    assert re.fullmatch(r"\\d{4}\\.\\d{1,2}\\.\\d+", version), version
+    assert tuple(int(part) for part in version.split(".")) >= (2026, 12, 0), (
+        "the upstream stable component's hacs.json declares Home Assistant "
+        "2026.12.0b0 as its minimum"
+    )
