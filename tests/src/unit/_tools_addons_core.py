@@ -303,6 +303,7 @@ def app_info(slug: str = SLUG, **changes: Any) -> dict[str, Any]:
         host_pid=False,
         ingress=True,
         long_description=None,
+        log_format="plain",
         rating=6,
         signed=False,
         supervisor_api=True,
