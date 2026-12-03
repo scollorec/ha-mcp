@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Iterator
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from datetime import timedelta
 from ipaddress import IPv4Address
 from typing import Any
@@ -63,6 +63,12 @@ SLUG = "local_target"
 # The token in the app's ingress URL, as Supervisor names it.
 INGRESS_TOKEN = "ingress-token-1"
 APP_TOKEN = "app-supervisor-token"
+# Core's beta lane upgrades aiohasupervisor ahead of the stable lock. Newer
+# InstalledAddonComplete models require log_format; older stable models do not
+# accept it, so keep the Supervisor response compatible with both model shapes.
+_INSTALLED_ADDON_COMPLETE_FIELDS = frozenset(
+    model_field.name for model_field in fields(InstalledAddonComplete)
+)
 # The bound the tools document for Supervisor's text and an app's response.
 TEXT_LIMIT = 50 * 1024
 TRUNCATED = "[Supervisor response truncated"
@@ -303,7 +309,6 @@ def app_info(slug: str = SLUG, **changes: Any) -> dict[str, Any]:
         host_pid=False,
         ingress=True,
         long_description=None,
-        log_format="plain",
         rating=6,
         signed=False,
         supervisor_api=True,
@@ -368,6 +373,11 @@ def app_info(slug: str = SLUG, **changes: Any) -> dict[str, Any]:
         devices=[],
         system_managed=False,
         system_managed_config_entry=None,
+        **(
+            {"log_format": "plain"}
+            if "log_format" in _INSTALLED_ADDON_COMPLETE_FIELDS
+            else {}
+        ),
     )
     return replace(info, **changes).to_dict()
 
