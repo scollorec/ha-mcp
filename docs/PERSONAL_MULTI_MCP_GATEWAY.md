@@ -88,49 +88,88 @@ The registry currently uses JSON fields in the HA-MCP Server options form. This 
 
 Leave the registry field untouched when editing unrelated settings; HA-MCP preserves the stored value if Home Assistant omits that optional field from the form submission. Use an explicit `[]` to disable all remote providers. Credentials for removed providers (or providers switched to `auth_type: "none"`) are deleted from config-entry data.
 
-## Latest CI validation — 2 December 2026
+## Latest handover — 3 December 2026
 
-PR [#5 — Add multi-provider MCP gateway with Google Stitch support](https://github.com/scollorec/ha-mcp/pull/5) is open as a **draft** against `master`. The current tested head at the time of this update is `0287e43d19b774666054de758cd85a6904b6aa3c`.
+### Repository and branch state
 
-The first full Actions run was not green:
+- Repository: `scollorec/ha-mcp`.
+- Pull request: [#5 — Add multi-provider MCP gateway with Google Stitch support](https://github.com/scollorec/ha-mcp/pull/5).
+- PR state: **Open, draft**, targeting `master`.
+- Working branch: `feat/multi-mcp-provider-registry`.
+- Latest inspected branch head: `d167dd2584fb213727073d1b456a10a2b26c0330`.
+- The repository README points to this file as the canonical architecture and implementation-status document. There is no separate root-level `handover.md` in this branch.
 
-- [PR Validation Pipeline — failed](https://github.com/scollorec/ha-mcp/actions/runs/46967996588)
-- [HAOS E2E Tests — failed](https://github.com/scollorec/ha-mcp/actions/runs/46967996551)
-- [CodeQL Code Quality — passed](https://github.com/scollorec/ha-mcp/actions/runs/46967996553)
+Recent commits on the PR:
 
-### Passing checks
+| Commit | Purpose |
+|---|---|
+| `2d15fa5` | First remediation: provider validation, config-flow refactor, translation descriptions and CI failures. |
+| [`9cf0e09`](https://github.com/scollorec/ha-mcp/commit/9cf0e090884686024870f1b156122439b713fab6) | Fix registry comparison to compare JSON meaning, correct import/lint issues, and change the beta unit lane to run without the custom shard filter. |
+| [`d167dd2`](https://github.com/scollorec/ha-mcp/commit/d167dd2584fb213727073d1b456a10a2b26c0330) | Update the unit-sharding workflow contract tests to reflect the unsharded beta run. |
 
-- CodeQL Code Quality.
-- Docker & Add-on Validation.
-- Component Version Gate.
-- Main E2E Validation matrix and its E2E Validation Gate.
-- HACS validation.
-- Mypy: no issues found across the source, proxy add-ons, and test targets (the workflow reported successful checks for 914, 12, 14 and 1,068 source files respectively).
+### Latest CI results
 
-### Failures requiring work
+The latest completed validation is for branch head `d167dd2` (2 December 2026, GitHub Actions run timestamps in UTC). It is **not green**.
 
-1. **Hassfest translations:** raw JSON examples in the English translation descriptions for `remote_mcp_provider_credentials_json` and `remote_mcp_providers_json` contain braces that HA's translation validator interprets as placeholders. Revise those descriptions to avoid invalid placeholder syntax; keep the full JSON examples in this document.
-2. **Ruff lint:** eight findings, including import ordering, excessive complexity in `config_flow.py` and `remote_mcp.py`, and a reassigned `provider_id` loop variable.
-3. **Formatting:** Ruff reports that three files need reformatting.
-4. **Config-flow test:** `test_form_prefills_every_field_from_saved_options` fails with `TypeError: 'Undefined' object is not callable`. Fix the marker/default handling in the test or form contract, without weakening the test.
-5. **Module-size ratchet:** `custom_components/ha_mcp_tools/config_flow.py` is 1,010 lines; the repository limit is 1,000. Split responsibilities into an appropriate helper module and keep imports/tests clean.
-6. **Stitch negative-endpoint tests:** two cases in `test_stitch_api_key_is_not_sent_to_another_endpoint` fail because the runtime rejects the wrong host or HTTP scheme with `invalid_stitch_endpoint` before creating a proxy. This is the intended security boundary; adjust the tests to assert rejection rather than expecting a proxy transport.
-7. **Beta Core test lanes:** both beta Core unit-test lanes fail during Syrupy snapshot finalization, reporting selected tests missing from collected items (834 in one lane and 419 in the other). Investigate the collection/snapshot configuration and rerun these lanes.
-8. **HAOS E2E image build:** all three HAOS variants fail at the Core update stage when the test Supervisor returns HTTP 500 for `supervisor/api post /core/update`. This appears separate from the provider-registry code; retain the diagnostic artifact and retry after checking the image-build/Supervisor issue.
+| Check | Result | Detail |
+|---|---|---|
+| CodeQL Code Quality | **Passed** | [Run 46979635323](https://github.com/scollorec/ha-mcp/actions/runs/46979635323). |
+| Site checks | **Passed** | Astro check, accessibility lint and site checks completed successfully. |
+| Component Version Gate | **Passed** | Component version and server pin match. |
+| Docker & Add-on Validation | **Passed** | Packaging/add-on validation completed successfully. |
+| Standard E2E matrix | **Passed** | x64, ARM64, embedded, update-path variants all passed; the E2E Validation Gate passed. |
+| Unit Tests (1/2) | **Passed** | Stable unit shard 1 passed. |
+| Unit Tests (2/2) | **Failed** | 8,524 passed and 80 skipped; one workflow-shape assertion failed because it still expects the previous beta app-test condition. |
+| Unit Tests (beta Core) | **Failed** | Syrupy reports selected tests absent from collected items: 834 during the unit suite and 419 during the add-on suite. |
+| Fast Checks | **Failed** | Ruff lint progressed past its check; the changed-file `ruff format --check` rejected four files (listed below). |
+| HAOS E2E (in-addon) | **Passed** | The in-addon lane completed successfully. |
+| HAOS E2E (external and embedded) | **Failed** | Both image-build paths received Supervisor HTTP 500 from `supervisor/api post /core/update`. |
 
-The main unit-test shard reported **5,685 passed, 4 failed and 67 skipped**. These results do not amount to a passing full test suite.
+Relevant workflow links:
 
-### Required remediation order
+- [PR Validation Pipeline — failed](https://github.com/scollorec/ha-mcp/actions/runs/46979635492)
+- [CodeQL Code Quality — passed](https://github.com/scollorec/ha-mcp/actions/runs/46979635323)
+- [HAOS E2E Tests — failed](https://github.com/scollorec/ha-mcp/actions/runs/46979635643)
 
-1. Correct the HA translation descriptions and resolve the Ruff lint/format findings.
-2. Fix the config-flow form-prefill test and split `config_flow.py` below the repository's 1,000-line ceiling.
-3. Correct the negative Stitch endpoint tests to reflect strict rejection of non-Stitch endpoints and HTTP.
-4. Investigate the Syrupy beta Core collection mismatch.
-5. Rerun focused HA-MCP config-flow and remote-provider tests, then the full PR Validation Pipeline.
-6. Investigate/retry the HAOS E2E image build separately; do not classify the Supervisor HTTP 500 as a provider-registry pass.
-7. Keep PR #5 in draft until the relevant checks are green and the implementation has been reviewed.
+### Remaining CI work
 
-Do not install this branch in the live Home Assistant instance while the code checks remain failing.
+1. **Ruff formatting:** run the repository-pinned formatter and recheck these changed files:
+   - `custom_components/ha_mcp_tools/remote_mcp.py`
+   - `tests/src/unit/test_config_flow_server_options.py`
+   - `tests/src/unit/test_remote_mcp.py`
+   - `tests/src/unit/test_unit_test_shards.py`
+
+2. **Stable unit workflow contract:** update `tests/src/unit/test_haos_image_workflow_shape.py::test_pr_unit_beta_lane_runs_the_suites_on_the_beta_core`. It currently accepts only the old beta app-test condition containing `matrix.shard == '1/2'`; the new unsharded beta job correctly uses the successful-install condition without a matrix reference. Preserve the guard that app tests run only once and only after beta dependencies install.
+
+3. **Beta-Core Syrupy warning:** the beta unit invocation reports 834 selected tests missing from collected items; the separate add-on invocation reports 419. Removing `UNIT_TEST_SHARD` from the beta unit invocation did not resolve this. Investigate the selected/collected set across pytest invocations, xdist workers and the Syrupy session finalizer. Do not silence the warning or disable unused-snapshot detection as a workaround.
+
+4. **HAOS image preparation:** both failing lanes boot Home Assistant Core 2026.12.0 and request an update/downgrade to 2026.11.2. Supervisor returns `500 Internal Server Error — Server got itself in trouble` on `/core/update`. The in-addon lane passed, and the standard container/embedded E2E matrix passed. Keep this failure separate from the provider-registry logic; inspect the HAOS diagnostics/serial log artifacts and retry the image-build path after the cause is understood.
+
+5. Re-run the full PR Validation Pipeline and HAOS E2E workflow after fixes. Keep PR #5 in draft until required checks are green and the implementation has been reviewed.
+
+### Implementation status
+
+The feature branch contains the multi-provider registry and security controls described above. The provider registry and credentials are exercised by unit tests, but real upstream interoperability has **not** yet been verified in a disposable Home Assistant environment:
+
+- No Google Stitch API key has been entered into the integration.
+- No Stitch tool discovery or real Stitch tool invocation has been confirmed.
+- No Fedora workstation provider connection has been tested through this branch.
+- Passing standard E2E verifies the existing HA-MCP E2E topologies; it does not demonstrate connectivity to the user's Stitch or Fedora servers.
+
+The beta workflow change deliberately retains Syrupy snapshot checks and xdist parallel execution. The stable unit suite remains split across two shards; only the beta suite runs unsharded to avoid the custom post-collection shard filter.
+
+### Development-environment procedure
+
+Use [`.github/workflows/dev-ha-env.yml`](../.github/workflows/dev-ha-env.yml) and [the dev environment guide](dev-ha-env.md) once CI is ready. The recommended first validation is:
+
+- Run from the user's fork, not the upstream `homeassistant-ai/ha-mcp` repository.
+- Select `track_ref=feat/multi-mcp-provider-registry`, `platform=docker`, `server=embedded`, `no_component=false`, and strict best-practices mode.
+- Use a throwaway 4096-bit RSA key pair. The workflow publishes its temporary HA/MCP tunnel URLs encrypted in the `dev-ha-env-urls` artifact.
+- Configure Stitch and Fedora only inside that disposable HA instance. Do not commit credentials or paste them into GitHub source, ordinary options or chat.
+- Validate tool discovery and invoke at least one tool from each upstream, then check that a disabled or failing provider does not take down the other providers or native HA tools.
+- Cancel the workflow run and remove the temporary test environment when validation is complete.
+
+The workflow can be dispatched only when it exists on the fork's default branch; keep the fork's `master` synced with upstream before dispatching and pass the feature branch through `track_ref`.
 
 ## Live Home Assistant state at last inspection
 
@@ -146,24 +185,29 @@ No live configuration, credential or restart operation has been made as part of 
 
 ## Validation and release checklist
 
-- [x] Initial feature code and focused tests added.
-- [x] Initial GitHub Actions run completed and failures triaged.
-- [ ] Fix Hassfest translation placeholder errors.
-- [ ] Fix Ruff lint findings and reformat affected files.
-- [ ] Fix config-flow prefill test and reduce `config_flow.py` below 1,000 lines.
-- [ ] Correct the two negative Stitch endpoint tests to assert safe rejection.
-- [ ] Resolve beta Core Syrupy snapshot/collection failures.
-- [ ] Pass the full unit test suite.
-- [ ] Pass mypy, Ruff and Hassfest.
-- [ ] Pass GitHub Actions on the PR targeting `master`.
-- [ ] Resolve or separately establish the cause of the HAOS E2E Supervisor 500.
-- [ ] Install the tested branch in a development Home Assistant instance.
-- [ ] Configure Stitch and verify tool discovery plus a real Stitch tool call.
-- [ ] Verify one broken or disabled provider does not prevent the other providers from working.
-- [ ] Merge and publish the validated integration update.
-- [ ] Upgrade the live Home Assistant integration and configure the Stitch API key.
-- [ ] Refresh ChatGPT's MCP tool catalog and verify native HA and Stitch tools are both visible and callable.
-- [ ] Add Fedora as a separate provider and validate its authentication and reachability from the HA host.
+- [x] Provider registry and independent authentication modes implemented.
+- [x] Provider credentials remain in config-entry data, not options or logs.
+- [x] Legacy single-provider configuration remains supported.
+- [x] Provider-specific authentication and endpoint validation tests added.
+- [x] Initial CI failures triaged and remediation commits pushed to PR #5.
+- [x] CodeQL Code Quality passed on `d167dd2`.
+- [x] Standard PR E2E matrix and E2E Validation Gate passed on `d167dd2`.
+- [x] Site checks, Component Version Gate and Docker & Add-on Validation passed.
+- [x] Stable unit shard 1 passed.
+- [ ] Format the four files identified by Ruff's changed-file format check.
+- [ ] Update the beta workflow-shape test to assert the unsharded app-test condition.
+- [ ] Resolve Syrupy selected/collected mismatch in both beta unit and add-on test invocations without disabling snapshot safety.
+- [ ] Investigate and resolve the HAOS Supervisor `/core/update` HTTP 500 in the external and embedded image-build lanes.
+- [ ] Pass both stable unit shards and the beta-Core suite.
+- [ ] Pass Fast Checks and the full required PR validation.
+- [ ] Run the disposable Home Assistant environment against this branch.
+- [ ] Configure Stitch and verify discovery plus a real tool invocation.
+- [ ] Configure Fedora as an independent upstream and verify discovery plus a real tool invocation.
+- [ ] Verify one disabled or failing provider does not block native HA tools or other providers.
+- [ ] Complete review and merge the validated PR.
+- [ ] Only after validation and release, update the live Home Assistant integration, configure the Stitch API key and refresh the ChatGPT MCP tool catalog.
+
+Do not merge or install this feature branch into the live Home Assistant instance while the checks above remain unresolved.
 
 ## Immediate Stitch configuration
 
