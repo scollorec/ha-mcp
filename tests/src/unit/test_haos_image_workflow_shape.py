@@ -726,8 +726,6 @@ def test_pr_unit_beta_lane_runs_the_suites_on_the_beta_core() -> None:
     }
     for step in suites:
         assert step["run"].startswith("uv run --no-sync pytest "), step["name"]
-        assert step["if"] in (
-            skip_guard,
-            "${{ !cancelled() && steps.install.outcome == 'success' "
-            "&& matrix.shard == '1/2' }}",
+        assert step["if"] == (
+            "${{ !cancelled() && steps.install.outcome == 'success' }}"
         ), step["name"]
