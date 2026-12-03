@@ -723,6 +723,35 @@ jobs:
         zha_version = zha_pins["zha"]
         zha_quirks_version = zha_pins["zha-quirks"]
 
+        # The Conversation integration imports hassil during collection.
+        # Resolve its complete runtime requirement set from the same beta tag.
+        conversation_manifest_url = (
+            f"https://raw.githubusercontent.com/home-assistant/core/{beta}/"
+            "homeassistant/components/conversation/manifest.json"
+        )
+        conversation_request = urllib.request.Request(
+            conversation_manifest_url, headers={"User-Agent": "ha-mcp-ci"}
+        )
+        with urllib.request.urlopen(conversation_request, timeout=30) as reply:
+            conversation_manifest = json.load(reply)
+        conversation_pins: dict[str, str] = {}
+        for package in ("gazetteer-matcher", "hassil", "home-assistant-intents"):
+            matches = [
+                requirement.split("==", 1)[1]
+                for requirement in conversation_manifest.get("requirements", [])
+                if requirement.startswith(f"{package}==")
+            ]
+            if len(matches) != 1 or not matches[0]:
+                print(
+                    f"::error::Expected one {package} pin in beta Core Conversation "
+                    f"manifest, found {matches}"
+                )
+                raise SystemExit(1)
+            conversation_pins[package] = matches[0]
+        gazetteer_matcher_version = conversation_pins["gazetteer-matcher"]
+        hassil_version = conversation_pins["hassil"]
+        home_assistant_intents_version = conversation_pins["home-assistant-intents"]
+
         with open("pyproject.toml", "rb") as project:
             dev = tomllib.load(project)["dependency-groups"]["dev"]
         pins = [
@@ -742,6 +771,9 @@ jobs:
                 f"aiohasupervisor={aiohasupervisor}\n"
                 f"zha={zha_version}\n"
                 f"zha_quirks={zha_quirks_version}\n"
+                f"gazetteer_matcher={gazetteer_matcher_version}\n"
+                f"hassil={hassil_version}\n"
+                f"home_assistant_intents={home_assistant_intents_version}\n"
                 f"superfluous={str(superfluous).lower()}\n"
             )
         PY
@@ -754,12 +786,15 @@ jobs:
         AIOHASUPERVISOR: ${{ steps.beta.outputs.aiohasupervisor }}
         ZHA: ${{ steps.beta.outputs.zha }}
         ZHA_QUIRKS: ${{ steps.beta.outputs.zha_quirks }}
+        GAZETTEER_MATCHER: ${{ steps.beta.outputs.gazetteer_matcher }}
+        HASSIL: ${{ steps.beta.outputs.hassil }}
+        HOME_ASSISTANT_INTENTS: ${{ steps.beta.outputs.home_assistant_intents }}
       run: |
         uv sync --all-extras --dev
         # The lock holds stable Core and integration dependencies. Resolve the
-        # beta Core test plugin, Hass.io client and ZHA's runtime libraries from
-        # their respective manifests at that exact Core tag.
-        if ! uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE" "aiohasupervisor==$AIOHASUPERVISOR" "zha==$ZHA" "zha-quirks==$ZHA_QUIRKS"; then
+        # beta Core test plugin, Hass.io client, ZHA and Conversation runtime
+        # libraries from their manifests at that exact Core tag.
+        if ! uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE" "aiohasupervisor==$AIOHASUPERVISOR" "zha==$ZHA" "zha-quirks==$ZHA_QUIRKS" "gazetteer-matcher==$GAZETTEER_MATCHER" "hassil==$HASSIL" "home-assistant-intents==$HOME_ASSISTANT_INTENTS"; then
           echo "::error::PyPI has no installable beta Core test requirements for $BETA_CORE"
           exit 1
         fi
