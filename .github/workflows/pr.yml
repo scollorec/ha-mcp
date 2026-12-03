@@ -693,6 +693,36 @@ jobs:
             raise SystemExit(1)
         aiohasupervisor = supervisor_pins[0]
 
+        # ZHA imports its runtime library at module import time in Core's
+        # integration tests. Resolve both packages from the same exact beta
+        # Core tag; the stable project lock may otherwise leave an older
+        # zha package installed, or no zha package at all.
+        zha_manifest_url = (
+            f"https://raw.githubusercontent.com/home-assistant/core/${beta}/"
+            "homeassistant/components/zha/manifest.json"
+        )
+        zha_request = urllib.request.Request(
+            zha_manifest_url, headers={"User-Agent": "ha-mcp-ci"}
+        )
+        with urllib.request.urlopen(zha_request, timeout=30) as reply:
+            zha_manifest = json.load(reply)
+        zha_pins: dict[str, str] = {}
+        for package in ("zha", "zha-quirks"):
+            matches = [
+                requirement.split("==", 1)[1]
+                for requirement in zha_manifest.get("requirements", [])
+                if requirement.startswith(f"{package}==")
+            ]
+            if len(matches) != 1 or not matches[0]:
+                print(
+                    f"::error::Expected one {package} pin in beta Core ZHA "
+                    f"manifest, found {matches}"
+                )
+                raise SystemExit(1)
+            zha_pins[package] = matches[0]
+        zha_version = zha_pins["zha"]
+        zha_quirks_version = zha_pins["zha-quirks"]
+
         with open("pyproject.toml", "rb") as project:
             dev = tomllib.load(project)["dependency-groups"]["dev"]
         pins = [
@@ -710,6 +740,8 @@ jobs:
             out.write(
                 f"version={beta}\n"
                 f"aiohasupervisor={aiohasupervisor}\n"
+                f"zha={zha_version}\n"
+                f"zha_quirks={zha_quirks_version}\n"
                 f"superfluous={str(superfluous).lower()}\n"
             )
         PY
@@ -720,12 +752,14 @@ jobs:
       env:
         BETA_CORE: ${{ steps.beta.outputs.version }}
         AIOHASUPERVISOR: ${{ steps.beta.outputs.aiohasupervisor }}
+        ZHA: ${{ steps.beta.outputs.zha }}
+        ZHA_QUIRKS: ${{ steps.beta.outputs.zha_quirks }}
       run: |
         uv sync --all-extras --dev
-        # The lock holds the stable Core. Core's test plugin is built from the
-        # same Core release, and Hass.io's integration requirement is read from
-        # that exact Core tag so the beta cannot import against the stable pin.
-        if ! uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE" "aiohasupervisor==$AIOHASUPERVISOR"; then
+        # The lock holds stable Core and integration dependencies. Resolve the
+        # beta Core test plugin, Hass.io client and ZHA's runtime libraries from
+        # their respective manifests at that exact Core tag.
+        if ! uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE" "aiohasupervisor==$AIOHASUPERVISOR" "zha==$ZHA" "zha-quirks==$ZHA_QUIRKS"; then
           echo "::error::PyPI has no installable beta Core test requirements for $BETA_CORE"
           exit 1
         fi
