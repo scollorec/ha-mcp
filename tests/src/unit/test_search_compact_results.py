@@ -9,6 +9,7 @@ chosen tool comes back from ``ha_search_tools(tools=[...])``.
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
 from typing import Any, Literal
 
 import pytest
@@ -97,16 +98,26 @@ def read_only_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def toolsearch_server(
-    core_client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
-) -> server_module.HomeAssistantSmartMCPServer:
-    """The real catalog behind the search transform, on Core. Pins and
-    disables from the developer's environment are cleared so the
-    assertions see the default catalog."""
+async def toolsearch_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncIterator[server_module.HomeAssistantSmartMCPServer]:
+    """The real tool catalog and search transform, without a live HA connection.
+
+    These assertions cover catalog ranking and schema rendering, not the
+    separate component-capability WebSocket probe. An empty token exercises
+    the supported no-credentials path and prevents a background connection
+    from escaping the MCP worker's event loop.
+    """
     monkeypatch.setenv("ENABLE_TOOL_SEARCH", "true")
     monkeypatch.setenv("PINNED_TOOLS", "")
     monkeypatch.setenv("DISABLED_TOOLS", "")
-    return build_server(monkeypatch, core_client)
+    client = HomeAssistantClient(
+        base_url="http://127.0.0.1:1", token="", verify_ssl=False
+    )
+    try:
+        yield build_server(monkeypatch, client)
+    finally:
+        await client.close()
 
 
 @pytest.mark.anyio
