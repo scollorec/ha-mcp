@@ -412,7 +412,6 @@ async def core_supervisor(
     Registered before Core's HTTP server starts, which freezes its routes, so a
     test takes it ahead of ``core_client``.
     """
-    monkeypatch.delenv("HA_MCP_EMBEDDED", raising=False)
     assert await async_setup_component(hass, "http", {})
     configure_supervisor(hass, supervisor.url, monkeypatch)
     hassio_websocket_api.async_load_websocket_api(hass)

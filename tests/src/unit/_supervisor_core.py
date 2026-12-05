@@ -1,10 +1,10 @@
-"""Core's own ``supervisor/api`` in front of a Supervisor that ``aioclient_mock`` answers.
+"""Configure Home Assistant Core's Supervisor bridge for unit tests.
 
-A unit test has no Supervisor. ``hassio``'s client and WebSocket API are set up
-as ``hassio``'s ``async_setup`` sets them up (``HassIO`` in ``hass.data``, then
-``async_load_websocket_api``), so Core validates every command and builds every
-reply. Only the Supervisor's HTTP API at its address is replaced, answered by
-``aioclient_mock`` as Core's own hassio tests answer it.
+Core 2026.12 replaced the legacy ``hass.data`` Supervisor client with a
+connection resolved from ``SUPERVISOR`` and ``SUPERVISOR_TOKEN`. Keep both
+Core APIs supported here. The test process hosts the embedded HA-MCP server
+alongside Core, so set ``HA_MCP_EMBEDDED``: Core itself has a Supervisor token,
+but it must not be mistaken for an add-on container by HA-MCP's runtime checks.
 """
 
 from __future__ import annotations
@@ -44,12 +44,13 @@ def configure_supervisor(
     hass: HomeAssistant, host: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Configure Core's Supervisor transport across the 2026.12 API change."""
+    monkeypatch.setenv("HA_MCP_EMBEDDED", "1")
     monkeypatch.setenv("SUPERVISOR_TOKEN", "abcdefgh")
+    monkeypatch.setenv("SUPERVISOR", host)
     if hasattr(hassio_const, "DATA_COMPONENT"):
         hass.data[hassio_const.DATA_COMPONENT] = create_hassio(hass, host)
         hass.data[hassio_const.DATA_HASSIO_HOST] = host
-    else:
-        monkeypatch.setenv("SUPERVISOR", host)
+
 
 
 def load_supervisor_api(
