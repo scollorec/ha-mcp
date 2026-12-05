@@ -142,6 +142,7 @@ def test_beta_core_requirements_use_the_requested_cores_manifests(
         for domain in sync.INTEGRATIONS
     }
 
+
 def test_marked_blocks_sit_in_the_dev_group_and_the_uv_ignore_list() -> None:
     # A block anywhere else is rewritten faithfully and does nothing.
     names = set(sync.manifest_requirements(_installed_manifests().values()))

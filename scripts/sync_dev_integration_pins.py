@@ -133,9 +133,7 @@ def main(root: Path = _REPO_ROOT) -> int:
     pyproject = root / "pyproject.toml"
     dependabot = root / ".github" / "dependabot.yml"
     pyproject_text = pyproject.read_text(encoding="utf-8")
-    requirements = requirements_for_core(
-        checker.dev_group_core_version(pyproject_text)
-    )
+    requirements = requirements_for_core(checker.dev_group_core_version(pyproject_text))
     if requirements is None:
         return 1
     updated = {

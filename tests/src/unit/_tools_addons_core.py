@@ -17,6 +17,7 @@ in turn.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field, replace
@@ -293,7 +294,11 @@ class Supervisor:
 def app_info(slug: str = SLUG, **changes: Any) -> dict[str, Any]:
     """``GET /addons/<slug>/info`` as Supervisor answers it: a started app with
     ingress, built from aiohasupervisor's model; ``changes`` replace its fields."""
+    model_fields: dict[str, Any] = {}
+    if "log_format" in inspect.signature(InstalledAddonComplete).parameters:
+        model_fields["log_format"] = "plain"
     info = InstalledAddonComplete(
+        **model_fields,
         apparmor=AppArmor.DEFAULT,
         auth_api=False,
         docker_api=False,
