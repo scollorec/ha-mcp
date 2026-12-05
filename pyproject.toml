@@ -431,7 +431,7 @@ filterwarnings = [
     "ignore::aiohttp.web_exceptions.NotAppKeyWarning",
     # Syrupy 7 warns when xdist workers intentionally deselect the other
     # UNIT_TEST_SHARD partitions; the shard hook is supposed to do exactly this.
-    'ignore:^syrupy.*[0-9]+ selected test[(]s[)] missing from collected items.*:UserWarning:syrupy[.]utils',
+    'ignore:^syrupy.*[0-9]+ selected test[(]s[)] missing from collected items.*:UserWarning:syrupy[.]session',
 ]
 
 [dependency-groups]
