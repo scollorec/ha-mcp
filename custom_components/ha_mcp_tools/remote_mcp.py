@@ -95,8 +95,7 @@ def _parse_remote_mcp_provider(
 
     parsed_url = urlsplit(url)
     if auth_type == AUTH_STITCH_API_KEY and not (
-        parsed_url.scheme == "https"
-        and parsed_url.hostname == "stitch.googleapis.com"
+        parsed_url.scheme == "https" and parsed_url.hostname == "stitch.googleapis.com"
     ):
         raise ValueError("invalid_remote_mcp_providers")
     if auth_type == AUTH_API_KEY:
@@ -110,7 +109,10 @@ def _parse_remote_mcp_provider(
             "connection",
             "transfer-encoding",
         }
-        if not _HEADER_RE.fullmatch(auth_header) or auth_header.lower() in forbidden_headers:
+        if (
+            not _HEADER_RE.fullmatch(auth_header)
+            or auth_header.lower() in forbidden_headers
+        ):
             raise ValueError("invalid_remote_mcp_providers")
     else:
         auth_header = ""
@@ -153,8 +155,7 @@ def parse_remote_mcp_providers(raw: Any) -> list[dict[str, Any]]:
     seen_ids: set[str] = set()
     seen_namespaces: set[str] = set()
     return [
-        _parse_remote_mcp_provider(item, seen_ids, seen_namespaces)
-        for item in parsed
+        _parse_remote_mcp_provider(item, seen_ids, seen_namespaces) for item in parsed
     ]
 
 
@@ -289,16 +290,14 @@ def _update_registry_credentials(
             data.pop(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, None)
             data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
             data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
-            return data != entry.data
+            return bool(data != entry.data)
         return None
 
     providers = parse_remote_mcp_providers(registry_value)
     current = data.get(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, {})
     credentials = dict(current) if isinstance(current, dict) else {}
     valid_auth_ids = {
-        provider["id"]
-        for provider in providers
-        if provider["auth_type"] != AUTH_NONE
+        provider["id"] for provider in providers if provider["auth_type"] != AUTH_NONE
     }
     credentials = {
         key: value for key, value in credentials.items() if key in valid_auth_ids
@@ -323,7 +322,7 @@ def _update_registry_credentials(
     # The provider registry owns credentials from this point forward.
     data.pop(DATA_REMOTE_MCP_BEARER_TOKEN, None)
     data.pop(DATA_REMOTE_MCP_STITCH_API_KEY, None)
-    return data != entry.data
+    return bool(data != entry.data)
 
 
 def _update_legacy_credentials(
@@ -332,9 +331,7 @@ def _update_legacy_credentials(
     """Update credentials belonging to the legacy single-provider config."""
     token = str(user_input.get(OPT_REMOTE_MCP_BEARER_TOKEN, "") or "").strip()
     clear = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN, False))
-    stitch_key = str(
-        user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or ""
-    ).strip()
+    stitch_key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "").strip()
     clear_stitch = bool(user_input.get(OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY, False))
     if token:
         data[DATA_REMOTE_MCP_BEARER_TOKEN] = token
