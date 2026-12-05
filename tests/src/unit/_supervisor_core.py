@@ -9,7 +9,9 @@ reply. Only the Supervisor's HTTP API at its address is replaced, answered by
 
 from __future__ import annotations
 
-from typing import Any
+import importlib
+import inspect
+from typing import Any, cast
 
 import pytest
 from homeassistant.components.hassio import const as hassio_const
@@ -18,9 +20,24 @@ from homeassistant.components.hassio.handler import HassIO
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+from yarl import URL
 
 # The Supervisor's address, as Core's hassio tests give it.
 SUPERVISOR = "127.0.0.1"
+
+
+def create_hassio(hass: HomeAssistant, host: str) -> HassIO:
+    """Build Core's HassIO client on both the old and connection-based APIs."""
+    session = async_get_clientsession(hass)
+    if "connection" in inspect.signature(HassIO).parameters:
+        handler = importlib.import_module("homeassistant.components.hassio.handler")
+        connection_type = getattr(handler, "SupervisorConnection")
+        connection = connection_type(
+            session=session, base_url=URL(f"http://{host}")
+        )
+        hassio_class = cast(Any, HassIO)
+        return hassio_class(connection)
+    return HassIO(hass.loop, session, host)
 
 
 def load_supervisor_api(
@@ -32,9 +49,7 @@ def load_supervisor_api(
     """Register Core's ``supervisor/api``; the Supervisor answers each
     ``(method, path)`` in ``answers`` with ``{"result": "ok", "data": ...}``."""
     monkeypatch.setenv("SUPERVISOR_TOKEN", "abcdefgh")
-    hass.data[hassio_const.DATA_COMPONENT] = HassIO(
-        hass.loop, async_get_clientsession(hass), SUPERVISOR
-    )
+    hass.data[hassio_const.DATA_COMPONENT] = create_hassio(hass, SUPERVISOR)
     hassio_websocket_api.async_load_websocket_api(hass)
     for (method, path), data in answers.items():
         aioclient_mock.request(

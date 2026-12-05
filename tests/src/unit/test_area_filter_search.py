@@ -225,10 +225,12 @@ async def test_empty_entity_area_blocks_fallback_to_device_area(
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     config_entry: MockConfigEntry,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An entity whose own area_id is present but empty (Core's registry and
-    its update command both store ``""``) is not silently placed in its
-    device's area."""
+    """An empty area from a legacy registry row is not replaced by device area."""
+    # Core now rejects this value on new writes; model the legacy row by
+    # bypassing only its area validation while retaining the real registry update.
+    monkeypatch.setattr(er, "_validate_area_and_labels", lambda *_args: None)
     _child_device_sensor(
         hass,
         area_registry,

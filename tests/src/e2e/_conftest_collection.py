@@ -42,7 +42,19 @@ def _run_async_tests_on_session_loop(session: Any, items: list[Any]) -> None:
         if is_async_test(item):
             item.add_marker(_SESSION_LOOP, append=False)
     e2e_dir = Path(__file__).parent
-    for fixturedefs in session._fixturemanager._arg2fixturedefs.values():
+    fixture_manager = session._fixturemanager
+    fixturedefs_by_name = getattr(fixture_manager, "_arg2fixturedefs", None)
+    if fixturedefs_by_name is not None:
+        fixture_groups = fixturedefs_by_name.values()
+    else:
+        # pytest 9 scopes fixture definitions by the node that can see them.
+        fixturedefs_by_node = fixture_manager._arg2node2fixturedefs
+        fixture_groups = (
+            definitions
+            for node_definitions in fixturedefs_by_node.values()
+            for definitions in node_definitions.values()
+        )
+    for fixturedefs in fixture_groups:
         for fixturedef in fixturedefs:
             func = fixturedef.func
             if not (
