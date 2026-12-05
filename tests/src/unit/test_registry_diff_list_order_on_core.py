@@ -24,6 +24,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers import label_registry as lr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 from starlette.requests import Request
@@ -69,7 +70,12 @@ def _device(hass: HomeAssistant) -> dr.DeviceEntry:
             (dr.CONNECTION_NETWORK_MAC, "aa:bb:cc:00:00:02"),
         },
     )
-    updated = devices.async_update_device(device.id, labels={"first", "second"})
+    label_registry = lr.async_get(hass)
+    first = label_registry.async_create("First")
+    second = label_registry.async_create("Second")
+    updated = devices.async_update_device(
+        device.id, labels={first.label_id, second.label_id}
+    )
     assert updated is not None
     return updated
 
