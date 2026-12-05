@@ -12,6 +12,7 @@ from custom_components.ha_mcp_tools.const import (
     DATA_REMOTE_MCP_STITCH_API_KEY,
     OPT_CORE_MCP_ENTRY_ID,
     OPT_CORE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_PROVIDERS_JSON,
     OPT_REMOTE_MCP_STITCH_API_KEY,
@@ -62,6 +63,22 @@ def test_blank_endpoint_disables_upstream() -> None:
     assert remote_mcp_config_error("not a namespace", "") is None
 
 
+def test_legacy_bearer_credentials_require_https() -> None:
+    assert remote_mcp_form_errors(
+        {OPT_REMOTE_MCP_URL: ENDPOINT, OPT_REMOTE_MCP_BEARER_TOKEN: "secret"}
+    ) == {OPT_REMOTE_MCP_URL: "invalid_remote_mcp_url"}
+
+
+@pytest.mark.parametrize("auth_type", ["bearer", "api_key"])
+def test_registry_rejects_authenticated_http_providers(auth_type: str) -> None:
+    registry = (
+        '[{"id":"fedora","name":"Fedora","url":"http://192.168.1.55:8765/mcp",'
+        f'"namespace":"fedora","auth_type":"{auth_type}"}]'
+    )
+    with pytest.raises(ValueError, match="invalid_remote_mcp_providers"):
+        parse_remote_mcp_providers(registry)
+
+
 @pytest.mark.parametrize(
     "api_key",
     [
@@ -87,7 +104,7 @@ def test_provider_is_registered_under_namespace_and_uses_explicit_auth_only() ->
         register_remote_mcp_upstream(
             mcp,
             namespace="fedora",
-            url=ENDPOINT,
+            url="https://fedora.example/mcp",
             bearer_token="upstream-secret",
         )
 
@@ -99,7 +116,7 @@ def test_provider_is_registered_under_namespace_and_uses_explicit_auth_only() ->
         # Building the upstream client is local-only; it makes no HTTP request.
         provider.client_factory()
         transport = proxy_client.call_args.args[0]
-        assert transport.url == ENDPOINT
+        assert transport.url == "https://fedora.example/mcp"
         assert transport.headers == {"Authorization": "Bearer upstream-secret"}
         assert proxy_client.call_args.kwargs == {"forward_incoming_headers": False}
 
@@ -131,7 +148,7 @@ def test_stitch_api_key_is_sent_as_google_api_key_header() -> None:
     [
         "https://example.com/mcp",
         "https://stitch.googleapis.com.evil.example/mcp",
-        "http://stitch.googleapis.com/mcp",
+        "https://stitch.googleapis.com/mcp:8443",
     ],
 )
 def test_stitch_api_key_is_not_sent_to_another_endpoint(url: str) -> None:
@@ -225,6 +242,7 @@ def test_provider_registry_parses_stitch_and_multiple_independent_providers() ->
         '[{"id":"one","name":"One","url":"https://example.com/mcp","namespace":"same"},{"id":"two","name":"Two","url":"https://example.net/mcp","namespace":"same"}]',
         '[{"id":"stitch","name":"Stitch","url":"https://example.com/mcp","namespace":"stitch","auth_type":"stitch_api_key"}]',
         '[{"id":"one","name":"One","url":"https://example.com/mcp","namespace":"one","auth_type":"api_key","auth_header":"Bad Header"}]',
+        '[{"id":"one","name":"One","url":"http://example.com/mcp","namespace":"one","auth_type":"bearer"}]',
     ],
 )
 def test_provider_registry_rejects_invalid_configuration(registry: str) -> None:
@@ -345,10 +363,27 @@ def test_legacy_stitch_api_key_snapshot_remains_compatible() -> None:
     assert credentials == {"stitch": "stitch-secret"}
 
 
+@pytest.mark.parametrize("auth_type", ["bearer", "api_key"])
+def test_provider_runtime_rejects_credentials_over_http(auth_type: str) -> None:
+    mcp = Mock()
+    with pytest.raises(
+        ValueError, match="remote_mcp_credentials_require_https"
+    ):
+        register_remote_mcp_upstream(
+            mcp,
+            namespace="fedora",
+            url=ENDPOINT,
+            auth_type=auth_type,
+            credential="secret",
+            auth_header="X-API-Key",
+        )
+    mcp.add_provider.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("url", "auth_type"),
     [
-        (ENDPOINT, "bearer"),
+        ("https://fedora.example/mcp", "bearer"),
         ("https://stitch.googleapis.com/mcp", "stitch_api_key"),
     ],
 )

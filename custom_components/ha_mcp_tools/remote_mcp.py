@@ -94,6 +94,8 @@ def _parse_remote_mcp_provider(
         raise ValueError("invalid_remote_mcp_providers")
 
     parsed_url = urlsplit(url)
+    if auth_type != AUTH_NONE and parsed_url.scheme != "https":
+        raise ValueError("invalid_remote_mcp_providers")
     if auth_type == AUTH_STITCH_API_KEY and not (
         parsed_url.scheme == "https" and parsed_url.hostname == "stitch.googleapis.com"
     ):
@@ -450,6 +452,9 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
             else OPT_REMOTE_MCP_URL
         )
         return {field: error}
+    bearer_token = str(user_input.get(OPT_REMOTE_MCP_BEARER_TOKEN, "") or "").strip()
+    if bearer_token and url and urlsplit(url).scheme != "https":
+        return {OPT_REMOTE_MCP_URL: "invalid_remote_mcp_url"}
     key = str(user_input.get(OPT_REMOTE_MCP_STITCH_API_KEY, "") or "")
     if "\r" in key or "\n" in key:
         return {OPT_REMOTE_MCP_STITCH_API_KEY: "invalid_remote_mcp_api_key"}
@@ -531,6 +536,8 @@ def _provider_auth_headers(
     """Build the explicit upstream authentication headers."""
     if auth_type == AUTH_NONE:
         return None
+    if urlsplit(url).scheme != "https":
+        raise ValueError("remote_mcp_credentials_require_https")
     if not secret:
         raise ValueError("missing_remote_mcp_credential")
     if "\r" in secret or "\n" in secret:
