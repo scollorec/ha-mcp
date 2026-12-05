@@ -55,6 +55,7 @@ async def desk(
     entity_registry: er.EntityRegistry,
     device_registry: dr.DeviceRegistry,
     area_registry: ar.AreaRegistry,
+    label_registry: lr.LabelRegistry,
 ) -> er.RegistryEntry:
     """light.desk on a device of a config entry, with settings of its own.
 
@@ -76,6 +77,8 @@ async def desk(
     )
     area_registry.async_create("Office")
     kitchen = area_registry.async_create("Kitchen")
+    label_registry.async_create("X")
+    label_registry.async_create("Work")
     entity_registry.async_update_entity_options(
         entry.entity_id, "conversation", {"should_expose": True}
     )
@@ -428,7 +431,8 @@ async def test_the_servers_restore_is_written_by_the_component(
     values Core's own update command refuses (``integration``)."""
     assert await async_setup_component(hass, "config", {})
     assert await async_setup_component(hass, "homeassistant", {})
-    work = label_registry.async_create("Work")
+    work = label_registry.async_get_label("work")
+    assert work is not None
     lights = category_registry.async_create(scope="automation", name="Lights")
     snapshot = {
         "id": desk.id,

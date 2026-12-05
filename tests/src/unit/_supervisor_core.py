@@ -40,6 +40,18 @@ def create_hassio(hass: HomeAssistant, host: str) -> HassIO:
     return HassIO(hass.loop, session, host)
 
 
+def configure_supervisor(
+    hass: HomeAssistant, host: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Configure Core's Supervisor transport across the 2026.12 API change."""
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "abcdefgh")
+    if hasattr(hassio_const, "DATA_COMPONENT"):
+        hass.data[hassio_const.DATA_COMPONENT] = create_hassio(hass, host)
+        hass.data[hassio_const.DATA_HASSIO_HOST] = host
+    else:
+        monkeypatch.setenv("SUPERVISOR", host)
+
+
 def load_supervisor_api(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
@@ -48,8 +60,7 @@ def load_supervisor_api(
 ) -> None:
     """Register Core's ``supervisor/api``; the Supervisor answers each
     ``(method, path)`` in ``answers`` with ``{"result": "ok", "data": ...}``."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "abcdefgh")
-    hass.data[hassio_const.DATA_COMPONENT] = create_hassio(hass, SUPERVISOR)
+    configure_supervisor(hass, SUPERVISOR, monkeypatch)
     hassio_websocket_api.async_load_websocket_api(hass)
     for (method, path), data in answers.items():
         aioclient_mock.request(

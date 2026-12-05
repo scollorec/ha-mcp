@@ -372,8 +372,13 @@ async def test_yaml_dashboards_and_a_yaml_default_are_counted_as_skipped(
     await _lovelace(hass, mode="yaml", dashboards=_yaml_dashboards())
     await _dashboard(component_ws, "dash-home", body={"views": []})
 
-    default_dashboard = hass.data[LOVELACE_DATA].dashboards.get(None)
-    default_is_yaml = getattr(default_dashboard, "mode", None) == "yaml"
+    dashboards = hass.data[LOVELACE_DATA].dashboards
+    # Core may expose its YAML default at "lovelace" instead of the None key.
+    default_is_yaml = any(
+        getattr(dashboard, "mode", None) == "yaml"
+        for dashboard in (dashboards.get(None), dashboards.get("lovelace"))
+        if dashboard is not None
+    )
     result = await _search(component_ws, "anything")
 
     assert (result["yaml_skipped"], result["load_failed"]) == (
