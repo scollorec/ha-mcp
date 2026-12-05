@@ -71,49 +71,91 @@ Credential update example (submit the actual key only in the password field, nev
 
 For Stitch, the integration sends the key as `X-Goog-Api-Key` and only to the exact HTTPS host `stitch.googleapis.com`. A retained Bearer credential is not sent alongside Stitch authentication. Generic API-key providers may set an explicit `auth_header`; Bearer providers use the Authorization header. Incoming HA-MCP client authorization is never forwarded upstream.
 
-## Current implementation
+## Current implementation and pull request #7
 
-The feature branch `feat/multi-mcp-provider-registry` builds on the Stitch API-key implementation from the earlier PR #4:
+The multi-provider implementation is being developed in draft [PR #7](https://github.com/scollorec/ha-mcp/pull/7), targeting `master`.
 
-- Multiple provider definitions can coexist.
-- Each provider gets an independent namespace and authentication configuration.
-- Provider IDs and namespaces are validated for uniqueness; endpoint URLs and authentication modes are validated before saving.
-- Provider credentials are isolated from ordinary options and keyed by provider ID in config-entry data.
-- Disabled providers are not registered.
-- Registration failures for one provider are logged without stopping registration of the others or native Home Assistant tools.
-- The old single-remote-upstream configuration remains readable for backward compatibility. Once a provider registry is submitted, it takes precedence and the legacy remote-upstream metadata/credentials are removed from active use.
-- The selected Home Assistant Core MCP bridge remains independently configurable.
+| Item | Current value |
+|---|---|
+| Branch | `feat/multi-mcp-provider-registry-clean` |
+| Latest PR head | `580e48da45212bb0b18d6f6a446115987bbfa05b` |
+| Latest commit | `fix(ha-mcp): satisfy Hassfest and mypy checks` |
+| Latest PR validation run | [47514045017](https://github.com/scollorec/ha-mcp/actions/runs/47514045017) |
+| Separate HAOS E2E run | [47514044167](https://github.com/scollorec/ha-mcp/actions/runs/47514044167) |
+| CodeQL run | [47514044193](https://github.com/scollorec/ha-mcp/actions/runs/47514044193) |
 
-The registry currently uses JSON fields in the HA-MCP Server options form. This is intentionally a low-risk first implementation to enable Stitch quickly while keeping the provider model extensible; a dedicated provider editor can be added later without changing the runtime registry shape.
+The feature branch includes the multi-provider registry and Stitch authentication, plus fixes for provider registry comparison, legacy Stitch credential selection, translation wording, Hassfest validation and mypy return types. The latest CI run confirms Hassfest, Ruff lint and mypy now pass; Ruff formatting still has one outstanding diff.
 
-Leave the registry field untouched when editing unrelated settings; HA-MCP preserves the stored value if Home Assistant omits that optional field from the form submission. Use an explicit `[]` to disable all remote providers. Credentials for removed providers (or providers switched to `auth_type: "none"`) are deleted from config-entry data.
+The runtime design is:
+
+- Multiple independent providers, each with a stable ID, unique namespace, endpoint, authentication type and enabled state.
+- Authentication modes: `none`, `bearer`, generic `api_key` and `stitch_api_key`.
+- Provider secrets live in config-entry `data`, not public `options`; secret input is write-only and supports explicit clearing.
+- Stitch credentials are sent as `X-Goog-Api-Key` only to `https://stitch.googleapis.com`.
+- Incoming HA-MCP client authorization is not forwarded to upstreams.
+- Disabled or failing providers do not block native Home Assistant tools or other providers.
+- Existing single-upstream entries remain supported until a provider registry is explicitly submitted. An omitted optional registry field is preserved; an explicit empty list clears the registry.
+- The Home Assistant Core MCP bridge remains independent of direct remote providers.
+
+The registry is still edited through JSON fields in the HA-MCP Server options form. This is the intended initial implementation; the runtime registry shape can support a dedicated provider editor later.
 
 ## Live Home Assistant state at last inspection
 
-On 2 December 2026, the connected Home Assistant instance reported:
+The last recorded live inspection was **2 December 2026**; the state has not been independently rechecked since then:
 
 - HA-MCP Server config entry loaded.
 - Installed custom integration revision: `c9dd027`.
 - No Stitch provider configured.
-- Existing legacy remote endpoint option still set to a GitHub Copilot endpoint.
-- The installed integration does not yet include this provider-registry feature.
+- A legacy remote endpoint option still referenced a GitHub Copilot endpoint; that value is legacy configuration and is not part of the target topology.
 
-No live configuration, credential or restart operation has been made as part of this development work. The live installation must not be considered Stitch-connected until the new integration is installed, the provider registry and API key are configured, and tool discovery plus a real tool invocation both succeed.
+No live Home Assistant configuration, credential or restart operation has been made as part of the PR work through **5 December 2026**. Do not treat the live installation as Stitch-connected until the tested integration is installed, the registry and API key are configured, and both tool discovery and a real Stitch tool invocation succeed.
 
-## Validation and release checklist
+## Validation status — 5 December 2026
 
-- [ ] Run focused tests for the registry, credential storage, provider authentication and Core bridge compatibility.
-- [ ] Run the full unit suite.
-- [ ] Run Ruff lint and format checks.
-- [ ] Run mypy checks.
-- [ ] Pass GitHub Actions on a PR targeting `master`.
-- [ ] Install the tested branch in a development Home Assistant instance.
-- [ ] Configure Stitch and verify tool discovery plus a real Stitch tool call.
-- [ ] Verify one broken or disabled provider does not prevent the other providers from working.
-- [ ] Merge and publish the validated integration update.
-- [ ] Upgrade the live Home Assistant integration and configure the Stitch API key.
-- [ ] Refresh ChatGPT's MCP tool catalog and verify native HA and Stitch tools are both visible and callable.
-- [ ] Add Fedora as a separate provider and validate its authentication and reachability from the HA host.
+The latest PR Validation Pipeline is **failing** at PR head `580e48d`. See [run 47514045017](https://github.com/scollorec/ha-mcp/actions/runs/47514045017).
+
+| Validation | Result | Evidence |
+|---|---|---|
+| HACS validation | Pass | All 8 HACS checks passed |
+| Hassfest | Pass | Latest run |
+| Ruff lint | Pass | Latest run |
+| Ruff format | **Fail** | One remaining formatting diff in `custom_components/ha_mcp_tools/remote_mcp.py:413` |
+| mypy | Pass | Latest run |
+| Ratchet checks | Pass | Latest run |
+| Stable unit shard 1/2 | Pass | Latest run |
+| Stable unit shard 2/2 | **Fail** | 5,964 passed, 67 skipped, 3 failed |
+| Beta Core unit shards 1/2 and 2/2 | **Fail** | Both terminate in the Syrupy session-finish warning: 834 selected tests missing from collected items, against beta Core 2026.12.0 |
+| Site checks | Pass | Astro and accessibility checks |
+| Component Version Gate | Pass | Latest run |
+| Docker & app validation | Pass | Latest run |
+| Stable E2E — x64, embedded x64, ARM64, embedded ARM64 | Pass | All four lanes |
+| Update-path E2E | **Fail** | Stable-component lane; see blocker below |
+| HAOS E2E | Pass | In-addon, embedded and external lanes; [run 47514044167](https://github.com/scollorec/ha-mcp/actions/runs/47514044167) |
+| CodeQL | Pass | [run 47514044193](https://github.com/scollorec/ha-mcp/actions/runs/47514044193) |
+
+### Outstanding blockers
+
+1. **Stable unit shard 2/2 has three failures.**
+   - `test_form_prefills_every_field_from_saved_options`: `TypeError: 'Undefined' object is not callable` at `tests/src/unit/test_config_flow.py:363`, where the test calls `marker.default()`.
+   - `test_repository_matches_the_baseline`: `custom_components/ha_mcp_tools/config_flow.py` is 1,014 lines, above the repository's 1,000-line module limit. Split the flow responsibilities into a focused module rather than changing the limit.
+   - `test_provider_registry_rejects_invalid_configuration`: an uppercase provider ID such as `Stitch` is accepted because parsing lowercases it before applying the ID validation. The documented registry contract requires lowercase IDs; reject non-canonical IDs or adjust the contract and test deliberately.
+
+2. **Ruff format has one remaining change.** At `remote_mcp.py:413`, Ruff wants the `OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON` dictionary key and value on one line.
+
+3. **The beta Core test jobs fail at pytest session finish.** Both shards report Syrupy's warning that 834 selected tests are missing from collected items. The beta job installs Core and `pytest-homeassistant` 2026.12.0 successfully, then fails while finalizing the test session. Determine whether this is a shard/collection interaction or a beta-only test-runner incompatibility; do not mark beta validation as passed.
+
+4. **The stable-component update-path E2E fails.** In `test_component_updates_server_to_local_wheel[component@stable]`, the integration cannot import because `automation_config.py` imports `homeassistant.helpers.validation_errors.validation_errors_as_dicts`, but that module is absent in the test's Home Assistant Core 2026.11.2 image. The in-process server never reports a usable version and the test times out. The `component@working-tree` case passes. Trace the stable component package/source and restore compatibility with the supported Core API; do not weaken or skip the update-path test.
+
+### Next actions
+
+1. Fix the three stable unit failures and the remaining Ruff formatting diff.
+2. Resolve the stable-component update-path import failure.
+3. Diagnose the beta Core Syrupy collection/session-finish failure and rerun both beta shards.
+4. Push the fixes, inspect all new review feedback and rerun the full applicable PR checks against the new head.
+5. Complete live testing in a development Home Assistant instance: install the tested branch, configure Stitch credentials only in the write-only HA field, discover Stitch tools, invoke at least one real Stitch tool, and confirm a disabled/failing provider does not affect native HA tools or other providers.
+6. Refresh ChatGPT's MCP connector catalogue and verify native Home Assistant and Stitch tools are both visible and callable. Add Fedora as a separate provider only after the Stitch path is proven.
+
+The PR is **not ready to merge or deploy**. Passing CI alone does not replace the required live Home Assistant and Stitch verification.
 
 ## Immediate Stitch configuration
 
