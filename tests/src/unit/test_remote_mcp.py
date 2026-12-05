@@ -148,7 +148,7 @@ def test_stitch_api_key_is_sent_as_google_api_key_header() -> None:
     [
         "https://example.com/mcp",
         "https://stitch.googleapis.com.evil.example/mcp",
-        "https://stitch.googleapis.com/mcp:8443",
+        "https://stitch.googleapis.com:8443/mcp",
     ],
 )
 def test_stitch_api_key_is_not_sent_to_another_endpoint(url: str) -> None:
@@ -243,6 +243,7 @@ def test_provider_registry_parses_stitch_and_multiple_independent_providers() ->
         '[{"id":"stitch","name":"Stitch","url":"https://example.com/mcp","namespace":"stitch","auth_type":"stitch_api_key"}]',
         '[{"id":"one","name":"One","url":"https://example.com/mcp","namespace":"one","auth_type":"api_key","auth_header":"Bad Header"}]',
         '[{"id":"one","name":"One","url":"http://example.com/mcp","namespace":"one","auth_type":"bearer"}]',
+        '[{"id":"stitch","name":"Stitch","url":"https://stitch.googleapis.com:8443/mcp","namespace":"stitch","auth_type":"stitch_api_key"}]',
     ],
 )
 def test_provider_registry_rejects_invalid_configuration(registry: str) -> None:

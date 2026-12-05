@@ -97,7 +97,9 @@ def _parse_remote_mcp_provider(
     if auth_type != AUTH_NONE and parsed_url.scheme != "https":
         raise ValueError("invalid_remote_mcp_providers")
     if auth_type == AUTH_STITCH_API_KEY and not (
-        parsed_url.scheme == "https" and parsed_url.hostname == "stitch.googleapis.com"
+        parsed_url.scheme == "https"
+        and parsed_url.hostname == "stitch.googleapis.com"
+        and parsed_url.port in (None, 443)
     ):
         raise ValueError("invalid_remote_mcp_providers")
     if auth_type == AUTH_API_KEY:
@@ -523,6 +525,7 @@ def _legacy_provider_auth(
         stitch_api_key
         and parsed.scheme == "https"
         and parsed.hostname == "stitch.googleapis.com"
+        and parsed.port in (None, 443)
     ):
         return AUTH_STITCH_API_KEY, stitch_api_key.strip()
     if bearer_token:
@@ -536,7 +539,8 @@ def _provider_auth_headers(
     """Build the explicit upstream authentication headers."""
     if auth_type == AUTH_NONE:
         return None
-    if urlsplit(url).scheme != "https":
+    parsed_url = urlsplit(url)
+    if parsed_url.scheme != "https":
         raise ValueError("remote_mcp_credentials_require_https")
     if not secret:
         raise ValueError("missing_remote_mcp_credential")
@@ -562,8 +566,11 @@ def _provider_auth_headers(
             raise ValueError("invalid_remote_mcp_api_header")
         return {auth_header: secret}
     if auth_type == AUTH_STITCH_API_KEY:
-        parsed = urlsplit(url)
-        if parsed.scheme != "https" or parsed.hostname != "stitch.googleapis.com":
+        if (
+            parsed_url.scheme != "https"
+            or parsed_url.hostname != "stitch.googleapis.com"
+            or parsed_url.port not in (None, 443)
+        ):
             raise ValueError("invalid_stitch_endpoint")
         return {"X-Goog-Api-Key": secret}
     raise ValueError("invalid_remote_mcp_auth_type")
