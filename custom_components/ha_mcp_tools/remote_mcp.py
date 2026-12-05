@@ -72,7 +72,7 @@ def _parse_remote_mcp_provider(
     """Validate and normalize one provider entry."""
     if not isinstance(item, dict):
         raise ValueError("invalid_remote_mcp_providers")
-    provider_id = str(item.get("id", "")).strip().lower()
+    provider_id = str(item.get("id", "")).strip()
     name = str(item.get("name", "")).strip()
     url = str(item.get("url", "")).strip()
     namespace = str(item.get("namespace", "")).strip().lower()
@@ -410,8 +410,7 @@ def remote_mcp_form_errors(user_input: Mapping[str, Any]) -> dict[str, str]:
         }
         if set(credentials).intersection(no_auth_ids):
             return {
-                OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON:
-                    "invalid_remote_mcp_credentials"
+                OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: "invalid_remote_mcp_credentials"
             }
         clear_ids = {
             item.strip().lower()

@@ -54,6 +54,7 @@ from custom_components.ha_mcp_tools.const import (
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
     OPT_REMOTE_MCP_NAMESPACE,
+    OPT_REMOTE_MCP_PROVIDERS_JSON,
     OPT_REMOTE_MCP_URL,
     OPT_SECRET_PATH_OVERRIDE,
     OPT_SERVER_PORT,
@@ -311,6 +312,11 @@ async def test_form_prefills_every_field_from_saved_options(
         OPT_SERVER_URL: "https://ha.example:8123",
         OPT_REMOTE_MCP_NAMESPACE: "fedora",
         OPT_REMOTE_MCP_URL: "http://192.168.1.55:8765/mcp",
+        OPT_REMOTE_MCP_PROVIDERS_JSON: (
+            '[{"id":"stitch","name":"Google Stitch",'
+            '"url":"https://stitch.googleapis.com/mcp","namespace":"stitch",'
+            '"auth_type":"stitch_api_key","enabled":true}]'
+        ),
         OPT_ENABLE_LLM_API: False,
         OPT_ACCESS_OFF_AFTER_RESTART: True,
         OPT_LLM_API_EXPOSURE: EXPOSURE_FULL,
@@ -326,6 +332,7 @@ async def test_form_prefills_every_field_from_saved_options(
         OPT_SERVER_URL,
         OPT_REMOTE_MCP_NAMESPACE,
         OPT_REMOTE_MCP_URL,
+        OPT_REMOTE_MCP_PROVIDERS_JSON,
         OPT_EXTERNAL_URL,
         OPT_WEBHOOK_ID_OVERRIDE,
         OPT_SECRET_PATH_OVERRIDE,
