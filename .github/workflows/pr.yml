@@ -999,6 +999,33 @@ jobs:
         fi
         git rev-parse --verify refs/tags/stable >/dev/null
 
+    # The released component imports homeassistant.helpers.validation_errors,
+    # which was added in Core 2026.12. Resolve the current stable Core for this
+    # legacy-component update-path lane; the PR working tree remains covered by
+    # the ordinary E2E lanes on the repository's pinned image.
+    - name: Resolve current stable Core for released-component compatibility
+      run: |
+        metadata=$(curl --fail --silent --show-error \
+          https://version.home-assistant.io/stable.json)
+        core_version=$(python3 -c \
+          'import json, sys; print(json.load(sys.stdin)["homeassistant"]["default"])' \
+          <<<"$metadata")
+        if ! python3 - "$core_version" <<'PY'
+        import re
+        import sys
+        match = re.fullmatch(r"(\d{4})\.(\d{1,2})\.(\d+)", sys.argv[1])
+        if not match or tuple(map(int, match.groups())) < (2026, 12, 0):
+            raise SystemExit(1)
+        PY
+        then
+          echo "::error::Current stable Core ($core_version) does not meet the released component's minimum API requirement (2026.12.0)."
+          exit 1
+        fi
+        image="ghcr.io/home-assistant/home-assistant:$core_version"
+        echo "HA_IMAGE_GHCR=$image" >> "$GITHUB_ENV"
+        echo "HA_TEST_IMAGE=$image" >> "$GITHUB_ENV"
+        echo "Update-path lane will use $image"
+
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       with:
