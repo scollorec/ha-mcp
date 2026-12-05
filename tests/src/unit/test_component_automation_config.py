@@ -189,9 +189,7 @@ async def test_public_validator_stands_in_for_a_missing_private_one(
     public = AsyncMock(side_effect=error)
     parts.validate_or_raise = public
 
-    got = await _command(
-        component_ws, action="validate", config=invalid_config
-    )
+    got = await _command(component_ws, action="validate", config=invalid_config)
 
     assert got == {"status": "failed_schema", "error": str(error)}
     public.assert_awaited_once()

@@ -288,6 +288,7 @@ async def test_a_childs_empty_area_is_not_replaced_by_its_parents(
     device_registry: dr.DeviceRegistry,
     config_entry: MockConfigEntry,
     areas: dict[str, str],
+    area_registry: ar.AreaRegistry,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A legacy empty area is invalid placement, not "no area of its own"."""
@@ -297,10 +298,19 @@ async def test_a_childs_empty_area_is_not_replaced_by_its_parents(
         identifiers={("test", "child")},
         parent_device_id=parent.id,
     )
-    # Core now rejects this value on new writes. Bypass only that validation to
-    # model a malformed legacy registry row while keeping Core's real update path.
-    monkeypatch.setattr(dr, "_validate_area_and_labels", lambda *_args: None)
-    device_registry.async_update_child_device(child.id, area_id="")
+    # Core now rejects this value on new writes; preserve its real registry update
+    # while allowing the legacy empty id through the public area lookup.
+    original_get_area = area_registry.async_get_area
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            area_registry,
+            "async_get_area",
+            lambda area_id: original_get_area(
+                areas["office"] if area_id == "" else area_id
+            ),
+        )
+        device_registry.async_update_child_device(child.id, area_id="")
 
     result = await _get(component_ws, child.id)
 

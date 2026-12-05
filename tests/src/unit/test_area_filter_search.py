@@ -228,17 +228,25 @@ async def test_empty_entity_area_blocks_fallback_to_device_area(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An empty area from a legacy registry row is not replaced by device area."""
-    # Core now rejects this value on new writes; model the legacy row by
-    # bypassing only its area validation while retaining the real registry update.
-    monkeypatch.setattr(er, "_validate_area_and_labels", lambda *_args: None)
-    _child_device_sensor(
-        hass,
-        area_registry,
-        device_registry,
-        entity_registry,
-        config_entry,
-        entity_area_id="",
-    )
+    # Core now rejects this value on new writes. During the real registry update,
+    # resolve the legacy empty id to Office so Core stores the original value.
+    original_get_area = area_registry.async_get_area
+
+    def legacy_area_lookup(area_id: str) -> ar.AreaEntry | None:
+        if area_id == "":
+            return area_registry.async_get_area_by_name("Office")
+        return original_get_area(area_id)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(area_registry, "async_get_area", legacy_area_lookup)
+        _child_device_sensor(
+            hass,
+            area_registry,
+            device_registry,
+            entity_registry,
+            config_entry,
+            entity_area_id="",
+        )
 
     result = await _search(core_client, "office")
 

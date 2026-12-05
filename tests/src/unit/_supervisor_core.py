@@ -30,11 +30,11 @@ def create_hassio(hass: HomeAssistant, host: str) -> HassIO:
     """Build Core's HassIO client on both the old and connection-based APIs."""
     session = async_get_clientsession(hass)
     if "connection" in inspect.signature(HassIO).parameters:
-        handler = importlib.import_module("homeassistant.components.hassio.handler")
-        connection_type = getattr(handler, "SupervisorConnection")
-        connection = connection_type(
-            session=session, base_url=URL(f"http://{host}")
+        handler = cast(
+            Any, importlib.import_module("homeassistant.components.hassio.handler")
         )
+        connection_type = handler.SupervisorConnection
+        connection = connection_type(session=session, base_url=URL(f"http://{host}"))
         hassio_class = cast(Any, HassIO)
         return hassio_class(connection)
     return HassIO(hass.loop, session, host)
