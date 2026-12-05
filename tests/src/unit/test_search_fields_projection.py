@@ -664,7 +664,14 @@ async def test_empty_entity_area_does_not_inherit_its_devices_area(
     )
     device_registry.async_update_device(device.id, area_id=office)
     _add(hass, entity_registry, "sensor.probe", "1", "Probe", device_id=device.id)
-    entity_registry.async_update_entity("sensor.probe", area_id="")
+    try:
+        entity_registry.async_update_entity("sensor.probe", area_id="")
+    except ValueError as err:
+        # Newer Core releases reject an unregistered area ID before it can be
+        # persisted. Older releases permit the legacy empty value, which the
+        # projection must not mistake for the device's area.
+        assert str(err) == "Area '' not found."
+        return
 
     data = await search(query="probe", result_fields=["area", "floor"])
 
