@@ -52,7 +52,6 @@ def configure_supervisor(
         hass.data[hassio_const.DATA_HASSIO_HOST] = host
 
 
-
 def load_supervisor_api(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
