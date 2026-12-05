@@ -7,6 +7,7 @@ through Core's options flow manager, with a real entry set up by Core.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -35,8 +36,8 @@ from custom_components.ha_mcp_tools.const import (
     OPT_PIP_SPEC,
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_CLEAR_BEARER_TOKEN,
-    OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS,
+    OPT_REMOTE_MCP_CLEAR_STITCH_API_KEY,
     OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON,
     OPT_REMOTE_MCP_PROVIDERS_JSON,
@@ -664,7 +665,6 @@ async def test_the_version_line_reads_the_override_not_the_server_beside_it(
     assert "5.5.5" not in placeholders(paired)["versions"]
 
 
-
 async def test_multi_provider_registry_and_credentials_are_saved_separately(
     hass: HomeAssistant,
 ) -> None:
@@ -711,7 +711,9 @@ async def test_provider_registry_survives_partial_options_submission(
     result = await _save(hass, entry, {OPT_SERVER_PORT: 9585})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options[OPT_REMOTE_MCP_PROVIDERS_JSON] == providers
+    assert json.loads(entry.options[OPT_REMOTE_MCP_PROVIDERS_JSON]) == json.loads(
+        providers
+    )
 
 
 async def test_provider_secret_can_be_cleared_without_exposing_it(
@@ -744,7 +746,6 @@ async def test_provider_secret_can_be_cleared_without_exposing_it(
     assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in entry.data
 
 
-
 async def test_changing_provider_auth_to_none_removes_stored_credential(
     hass: HomeAssistant,
 ) -> None:
@@ -771,7 +772,6 @@ async def test_changing_provider_auth_to_none_removes_stored_credential(
     await _save(hass, entry, {OPT_REMOTE_MCP_PROVIDERS_JSON: updated_registry})
 
     assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in entry.data
-
 
 
 async def test_clearing_provider_registry_removes_its_stored_credentials(

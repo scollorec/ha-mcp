@@ -204,7 +204,6 @@ def test_selected_core_mcp_entry_is_registered_without_a_second_url() -> None:
     assert mcp.add_provider.call_args.kwargs == {"namespace": "fedora_workstation"}
 
 
-
 def test_provider_registry_parses_stitch_and_multiple_independent_providers() -> None:
     providers = parse_remote_mcp_providers(
         """[
@@ -295,15 +294,12 @@ def test_registry_registration_skips_disabled_and_isolates_provider_failures() -
             "enabled": True,
         },
     ]
-    with patch(
-        "ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient"
-    ):
+    with patch("ha_mcp._vendor.fastmcp.server.providers.proxy.ProxyClient"):
         register_remote_mcp_if_configured(
             mcp, (providers, {"stitch": "stitch-secret"}, "", "remote")
         )
     mcp.add_provider.assert_called_once()
     assert mcp.add_provider.call_args.kwargs == {"namespace": "stitch"}
-
 
 
 def test_blank_registry_preserves_legacy_single_provider_settings() -> None:
