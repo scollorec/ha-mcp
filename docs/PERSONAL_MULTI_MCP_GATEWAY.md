@@ -78,13 +78,15 @@ The multi-provider implementation is being developed in draft [PR #7](https://gi
 | Item | Current value |
 |---|---|
 | Branch | `feat/multi-mcp-provider-registry-clean` |
-| Latest PR head | `580e48da45212bb0b18d6f6a446115987bbfa05b` |
-| Latest commit | `fix(ha-mcp): satisfy Hassfest and mypy checks` |
-| Latest PR validation run | [47514045017](https://github.com/scollorec/ha-mcp/actions/runs/47514045017) |
+| Implementation revision tested by the last full PR validation | `580e48da45212bb0b18d6f6a446115987bbfa05b` |
+| Implementation commit | `fix(ha-mcp): satisfy Hassfest and mypy checks` |
+| Last full PR validation for that code revision | [47514045017](https://github.com/scollorec/ha-mcp/actions/runs/47514045017) |
 | Separate HAOS E2E run | [47514044167](https://github.com/scollorec/ha-mcp/actions/runs/47514044167) |
 | CodeQL run | [47514044193](https://github.com/scollorec/ha-mcp/actions/runs/47514044193) |
 
 The feature branch includes the multi-provider registry and Stitch authentication, plus fixes for provider registry comparison, legacy Stitch credential selection, translation wording, Hassfest validation and mypy return types. The latest CI run confirms Hassfest, Ruff lint and mypy now pass; Ruff formatting still has one outstanding diff.
+
+The detailed CI results below apply to implementation revision `580e48d`. The handover was subsequently updated in a documentation-only commit; no runtime source changed after the code revision covered by that full PR run.
 
 The runtime design is:
 
