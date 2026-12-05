@@ -115,14 +115,29 @@ def _fetch_manifests(version: str) -> list[str] | None:
     return manifests
 
 
+def requirements_for_core(version: str) -> dict[str, str] | None:
+    """Return the pinned requirements of Core's test integrations.
+
+    ``None`` means at least one manifest could not be fetched. Keeping this
+    lookup separate lets the beta test lane install the same integration
+    requirements as the beta Core without rewriting the repository's stable
+    pins or Dependabot configuration.
+    """
+    manifests = _fetch_manifests(version)
+    if manifests is None:
+        return None
+    return manifest_requirements(manifests)
+
+
 def main(root: Path = _REPO_ROOT) -> int:
     pyproject = root / "pyproject.toml"
     dependabot = root / ".github" / "dependabot.yml"
     pyproject_text = pyproject.read_text(encoding="utf-8")
-    manifests = _fetch_manifests(checker.dev_group_core_version(pyproject_text))
-    if manifests is None:
+    requirements = requirements_for_core(
+        checker.dev_group_core_version(pyproject_text)
+    )
+    if requirements is None:
         return 1
-    requirements = manifest_requirements(manifests)
     updated = {
         pyproject: replace_block(
             pyproject_text, (f"{json.dumps(pin)}," for pin in requirements.values())

@@ -125,6 +125,23 @@ def test_committed_pins_are_what_the_sync_writes_for_the_dev_group_core(
         assert target.read_text("utf-8") == source.read_text("utf-8")
 
 
+def test_beta_core_requirements_use_the_requested_cores_manifests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requested = _serve(
+        monkeypatch,
+        "2026.12.0",
+        _manifests(hassio=["aiohasupervisor==0.11.0"]),
+    )
+
+    assert sync.requirements_for_core("2026.12.0") == {
+        "aiohasupervisor": "aiohasupervisor==0.11.0"
+    }
+    assert set(requested) == {
+        _MANIFEST_URL.format(version="2026.12.0", domain=domain)
+        for domain in sync.INTEGRATIONS
+    }
+
 def test_marked_blocks_sit_in_the_dev_group_and_the_uv_ignore_list() -> None:
     # A block anywhere else is rewritten faithfully and does nothing.
     names = set(sync.manifest_requirements(_installed_manifests().values()))

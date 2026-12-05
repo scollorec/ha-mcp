@@ -705,6 +705,37 @@ jobs:
         uv run --no-sync python -c \
           'import os; from homeassistant.const import __version__ as v; assert v == os.environ["BETA_CORE"], v'
 
+    - name: Install beta Core integration requirements
+      if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
+      env:
+        BETA_CORE: ${{ steps.beta.outputs.version }}
+      run: |
+        uv run --no-sync python - <<'PY'
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        sys.path.insert(0, str(Path("scripts").resolve()))
+        import sync_dev_integration_pins as sync
+
+        version = os.environ["BETA_CORE"]
+        requirements = sync.requirements_for_core(version)
+        if requirements is None:
+            raise SystemExit(
+                f"Could not fetch Core {version}'s integration manifests; "
+                "refusing to run beta tests with mismatched dependencies."
+            )
+        print(
+            f"Installing {len(requirements)} integration requirements "
+            f"from Home Assistant Core {version}"
+        )
+        subprocess.run(
+            ["uv", "pip", "install", "--python", sys.executable, *requirements.values()],
+            check=True,
+        )
+        PY
+
     - name: Set up Node.js
       if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
