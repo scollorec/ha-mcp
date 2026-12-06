@@ -57,7 +57,7 @@ Example provider registry for Stitch and Fedora:
     "name": "Fedora workstation",
     "url": "http://192.168.1.55:8765/mcp",
     "namespace": "fedora",
-    "auth_type": "bearer",
+    "auth_type": "none",
     "enabled": true
   }
 ]
@@ -69,7 +69,7 @@ Credential update example (submit the actual key only in the password field, nev
 {"stitch": "PASTE_GOOGLE_STITCH_API_KEY"}
 ~~~
 
-For Stitch, the integration sends the key as `X-Goog-Api-Key` and only to the exact HTTPS host `stitch.googleapis.com`. A retained Bearer credential is not sent alongside Stitch authentication. Generic API-key providers may set an explicit `auth_header`; Bearer providers use the Authorization header. Incoming HA-MCP client authorization is never forwarded upstream.
+For Stitch, the integration sends the key as `X-Goog-Api-Key` and only to the exact HTTPS host `stitch.googleapis.com`. A retained Bearer credential is not sent alongside Stitch authentication. Generic API-key providers may set an explicit `auth_header`; Bearer providers use the Authorization header. Incoming HA-MCP client authorization is never forwarded upstream. Authenticated upstream providers must use HTTPS; the Fedora example uses unauthenticated HTTP on a trusted private network only. If Fedora requires upstream authentication, expose it over HTTPS and configure the matching authentication mode.
 
 ## Current implementation and pull request #7
 
