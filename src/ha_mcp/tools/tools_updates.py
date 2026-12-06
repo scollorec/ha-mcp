@@ -31,6 +31,7 @@ from .helpers import (
 )
 from .tool_hints import write_hints
 from .update_categories import categorize_update, update_platforms
+from .update_release_notes import fetch_release_notes
 
 logger = logging.getLogger(__name__)
 
@@ -270,164 +271,6 @@ def _supports_release_notes(entity_id: str, attributes: dict[str, Any]) -> bool:
     return has_release_notes_feature or attributes.get("release_url") is not None
 
 
-async def _try_raw_cdn(
-    http_client: httpx.AsyncClient, owner: str, repo: str, tag: str
-) -> dict[str, str] | None:
-    raw_base = f"https://raw.githubusercontent.com/{owner}/{repo}/{tag}"
-    changelog_paths = [
-        "CHANGELOG.md",
-        "RELEASES.md",
-        "RELEASE_NOTES.md",
-        f"docs/releases/{tag}.md",
-        "docs/CHANGELOG.md",
-    ]
-    for path in changelog_paths:
-        raw_url = f"{raw_base}/{path}"
-        try:
-            response = await http_client.get(
-                raw_url,
-                headers={"User-Agent": "HomeAssistant-MCP-Server"},
-            )
-            if response.status_code == 200:
-                content = response.text
-                if content and len(content) > 50:
-                    logger.debug(
-                        f"Successfully fetched release notes from raw CDN: {raw_url}"
-                    )
-                    return {"notes": content, "source": "github_raw"}
-        except httpx.RequestError as raw_error:
-            logger.debug(f"Failed to fetch from {raw_url}: {raw_error}")
-    return None
-
-
-async def _fetch_github_release_notes(release_url: str) -> dict[str, str] | None:
-    """
-    Fetch release notes from GitHub releases API with fallback to raw CDN.
-
-    Tries multiple sources in order:
-    1. GitHub API (best formatting, but rate limited)
-    2. GitHub raw content CDN (no rate limits, but may not have release notes)
-
-    Parses GitHub release URLs and fetches the release body from the API.
-
-    Args:
-        release_url: URL to a GitHub release page
-
-    Returns:
-        Dictionary with 'notes' and 'source' keys, or None if fetch fails
-    """
-    try:
-        # Parse GitHub URL patterns:
-        # https://github.com/owner/repo/releases/tag/v1.2.3
-        # https://github.com/owner/repo/releases/v1.2.3
-
-        github_pattern = (
-            r"https://github\.com/([^/]+)/([^/]+)/releases(?:/tag)?/([^/?#]+)"
-        )
-        match = re.match(github_pattern, release_url)
-
-        if not match:
-            logger.debug(f"Could not parse GitHub URL: {release_url}")
-            return None
-
-        owner, repo, tag = match.groups()
-
-        async with httpx.AsyncClient(timeout=15.0) as http_client:
-            # Try 1: GitHub API (has release notes in structured format)
-            api_url = f"https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}"
-
-            response = await http_client.get(
-                api_url,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "HomeAssistant-MCP-Server",
-                },
-            )
-
-            if response.status_code == 200:
-                release_data = response.json()
-                body = release_data.get("body", "")
-                if body:
-                    return {"notes": str(body), "source": "github_api"}
-            elif response.status_code == 403:
-                # Check if rate limited
-                remaining = response.headers.get("X-RateLimit-Remaining", "0")
-                if remaining == "0":
-                    logger.warning(
-                        f"GitHub API rate limit exceeded for {api_url}, trying raw CDN fallback"
-                    )
-            else:
-                logger.debug(
-                    f"GitHub API returned status {response.status_code} for {api_url}"
-                )
-
-            # Try 2: GitHub raw content CDN (for markdown files)
-            cdn_result = await _try_raw_cdn(http_client, owner, repo, tag)
-            if cdn_result:
-                return cdn_result
-
-            logger.debug(
-                f"Could not fetch release notes from API or raw CDN for {release_url}"
-            )
-            return None
-
-    except Exception as e:  # noqa: BLE001
-        logger.debug(f"Failed to fetch GitHub release notes: {e}")
-        return None
-
-
-async def _fetch_core_release_notes(version: str) -> dict[str, str] | None:
-    """
-    Fetch release notes for Home Assistant Core from GitHub releases API.
-
-    Home Assistant Core uses blog URLs for release_url which don't contain
-    the actual release notes. This function fetches directly from GitHub
-    releases using the version tag.
-
-    Args:
-        version: The version string (e.g., "2025.11.3")
-
-    Returns:
-        Dictionary with 'notes' and 'source' keys, or None if fetch fails
-    """
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as http_client:
-            # GitHub API URL for Home Assistant Core releases
-            api_url = f"https://api.github.com/repos/home-assistant/core/releases/tags/{version}"
-
-            response = await http_client.get(
-                api_url,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "HomeAssistant-MCP-Server",
-                },
-            )
-
-            if response.status_code == 200:
-                release_data = response.json()
-                body = release_data.get("body", "")
-                if body:
-                    logger.debug(
-                        f"Successfully fetched Core release notes from GitHub for version {version}"
-                    )
-                    return {"notes": str(body), "source": "github_api"}
-            elif response.status_code == 403:
-                # Check if rate limited
-                remaining = response.headers.get("X-RateLimit-Remaining", "0")
-                if remaining == "0":
-                    logger.warning(f"GitHub API rate limit exceeded for {api_url}")
-            else:
-                logger.debug(
-                    f"GitHub API returned status {response.status_code} for Core release {version}"
-                )
-
-            return None
-
-    except Exception as e:  # noqa: BLE001
-        logger.debug(f"Failed to fetch Core release notes from GitHub: {e}")
-        return None
-
-
 class UpdateTools:
     """Update management tools for Home Assistant."""
 
@@ -564,8 +407,12 @@ class UpdateTools:
         }
 
         # Try to fetch release notes
-        release_notes, release_notes_source = await self._fetch_release_notes(
-            entity_id, attributes, latest_version
+        (
+            release_notes,
+            release_notes_source,
+            release_notes_messages,
+        ) = await fetch_release_notes(
+            self._client, entity_id, attributes, latest_version
         )
 
         if release_notes:
@@ -578,6 +425,8 @@ class UpdateTools:
                     f"Release notes could not be fetched automatically. "
                     f"View them at: {release_url}"
                 )
+        if release_notes_messages:
+            result["release_notes_messages"] = release_notes_messages
 
         # Include multi-version breaking change analysis for Core updates
         if include_release_notes and result.get("category") == "core":
@@ -600,41 +449,6 @@ class UpdateTools:
                 }
 
         return result
-
-    async def _fetch_release_notes(
-        self,
-        entity_id: str,
-        attributes: dict[str, Any],
-        latest_version: str,
-    ) -> tuple[Any, str | None]:
-        """Fetch release notes from WebSocket, GitHub, or Core API. Returns (notes, source)."""
-        # Try WebSocket update/release_notes first
-        try:
-            ws_result = await self._client.send_websocket_message(
-                {
-                    "type": "update/release_notes",
-                    "entity_id": entity_id,
-                }
-            )
-            if ws_result.get("success") and ws_result.get("result"):
-                return ws_result.get("result"), "websocket"
-        except Exception as ws_error:  # noqa: BLE001
-            logger.debug(f"WebSocket release_notes failed for {entity_id}: {ws_error}")
-
-        # Fallback: Try to fetch from GitHub if release_url is available
-        release_url = attributes.get("release_url")
-        if release_url:
-            github_result = await _fetch_github_release_notes(release_url)
-            if github_result:
-                return github_result["notes"], github_result["source"]
-
-        # Special handling for Home Assistant Core updates
-        if "core" in entity_id.lower():
-            core_result = await _fetch_core_release_notes(latest_version)
-            if core_result:
-                return core_result["notes"], core_result["source"]
-
-        return None, None
 
     async def _resolve_update_targets(
         self,

@@ -8,7 +8,7 @@ point at the tool list, without taking a result slot from hidden tools.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -179,17 +179,28 @@ async def test_unmatched_query_returns_nothing_even_with_pinned_tools() -> None:
 
 
 @pytest.fixture
-def toolsearch_server(
-    monkeypatch: pytest.MonkeyPatch, core_client: HomeAssistantClient
-) -> Iterator[server_module.HomeAssistantSmartMCPServer]:
-    """Search the real catalog backed by Core, with fresh default pins."""
+async def toolsearch_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncIterator[server_module.HomeAssistantSmartMCPServer]:
+    """Search the real catalog without a live HA capability probe.
+
+    These tests exercise pinned-tool ranking and catalog metadata only. An
+    unauthenticated client takes the supported no-credentials path, avoiding
+    a Core WebSocket request from FastMCP's worker loop.
+    """
     monkeypatch.setenv("ENABLE_TOOL_SEARCH", "true")
     monkeypatch.setenv("PINNED_TOOLS", "")
     monkeypatch.setenv("DISABLED_TOOLS", "")
+    client = HomeAssistantClient(
+        base_url="http://127.0.0.1:1", token="", verify_ssl=False
+    )
     try:
-        yield build_server(monkeypatch, core_client)
+        yield build_server(monkeypatch, client)
     finally:
-        reset_global_settings()
+        try:
+            await client.close()
+        finally:
+            reset_global_settings()
 
 
 async def _hidden_hits(

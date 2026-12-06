@@ -18,9 +18,7 @@ from typing import Any
 
 import pytest
 from aiohttp import web
-from homeassistant.components.hassio.http import HassIOView
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.test_util.aiohttp import (
     AiohttpClientMocker,
@@ -32,6 +30,7 @@ from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools.tools_logs import LogTools
 
 from ._log_tool_calls import call_kwargs
+from ._supervisor_core import create_hassio_view
 
 SUPERVISOR_TOKEN = "supervisor-token-for-tests"
 # The Supervisor address Core's hassio tests give it.
@@ -145,9 +144,7 @@ async def core_proxy(
     monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
     monkeypatch.delenv("HA_MCP_EMBEDDED", raising=False)
     assert await async_setup_component(hass, "http", {})
-    hass.http.register_view(
-        HassIOView(CORE_SUPERVISOR_HOST, async_get_clientsession(hass))
-    )
+    hass.http.register_view(create_hassio_view(hass, CORE_SUPERVISOR_HOST))
     supervisor = Supervisor(aioclient_mock)
     aioclient_mock.get(
         re.compile(rf"^http://{re.escape(CORE_SUPERVISOR_HOST)}/"),

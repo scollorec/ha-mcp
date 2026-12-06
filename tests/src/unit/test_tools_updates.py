@@ -217,6 +217,8 @@ class TestReleaseNotes:
             notes,
             "websocket",
         )
+        assert "release_notes_hint" not in result
+        assert isinstance(result.get("release_notes_messages", []), list)
         assert web.requested == []
 
     async def test_hint_links_the_release_when_no_changelog_file_exists(

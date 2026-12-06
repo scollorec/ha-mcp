@@ -288,15 +288,29 @@ async def test_a_childs_empty_area_is_not_replaced_by_its_parents(
     device_registry: dr.DeviceRegistry,
     config_entry: MockConfigEntry,
     areas: dict[str, str],
+    area_registry: ar.AreaRegistry,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An empty direct area is invalid placement, not "no area of its own"."""
+    """A legacy empty area is invalid placement, not "no area of its own"."""
     parent = _device(device_registry, config_entry, "parent", area_id=areas["office"])
     child = device_registry.async_get_or_create_child(
         config_entry_id=config_entry.entry_id,
         identifiers={("test", "child")},
         parent_device_id=parent.id,
     )
-    device_registry.async_update_child_device(child.id, area_id="")
+    # Core now rejects this value on new writes; preserve its real registry update
+    # while allowing the legacy empty id through the public area lookup.
+    original_get_area = area_registry.async_get_area
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            area_registry,
+            "async_get_area",
+            lambda area_id: original_get_area(
+                areas["office"] if area_id == "" else area_id
+            ),
+        )
+        device_registry.async_update_child_device(child.id, area_id="")
 
     result = await _get(component_ws, child.id)
 

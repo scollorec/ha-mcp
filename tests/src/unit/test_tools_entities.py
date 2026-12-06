@@ -207,20 +207,22 @@ class TestLabels:
         self,
         tools: EntityTools,
         entity_registry: er.EntityRegistry,
+        label_registry: lr.LabelRegistry,
         labels: list[str],
         sent: AsyncMock,
     ) -> None:
-        """Removing a label that is gone from the label registry is the cleanup
-        path; checking it against that registry would block it."""
-        _entity(entity_registry, "light.test", labels={"ghost_label", "outdoor"})
+        """A removed label can be cleaned up from an existing entity."""
+        ghost_label = label_registry.async_create("Ghost").label_id
+        _entity(entity_registry, "light.test", labels={ghost_label, labels[0]})
+        label_registry.async_delete(ghost_label)
 
         result = await tools.ha_set_entity(
-            entity_id="light.test", labels=["ghost_label"], label_operation="remove"
+            entity_id="light.test", labels=[ghost_label], label_operation="remove"
         )
 
         assert result["success"] is True
         assert _LABELS not in sent_types(sent)
-        assert _stored(entity_registry, "light.test").labels == {"outdoor"}
+        assert _stored(entity_registry, "light.test").labels == {labels[0]}
 
 
 class TestRegistryReferences:

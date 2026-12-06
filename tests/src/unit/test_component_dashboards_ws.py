@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from homeassistant.components.lovelace import LOVELACE_DATA
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.typing import MockHAClientWebSocket
@@ -364,16 +365,26 @@ async def test_a_view_title_match_is_a_document_match_not_a_card_match(
         assert (result["yaml_skipped"], result["load_failed"]) == (0, 0)
 
 
-async def test_yaml_dashboards_the_default_included_are_counted_as_skipped(
+async def test_yaml_dashboards_and_a_yaml_default_are_counted_as_skipped(
     hass: HomeAssistant, component_ws: MockHAClientWebSocket
 ) -> None:
-    """A YAML default dashboard has no list row the server could count."""
+    """Count YAML dashboards; older Core can also have a YAML default."""
     await _lovelace(hass, mode="yaml", dashboards=_yaml_dashboards())
     await _dashboard(component_ws, "dash-home", body={"views": []})
 
+    dashboards = hass.data[LOVELACE_DATA].dashboards
+    # Core may expose its YAML default at "lovelace" instead of the None key.
+    default_is_yaml = any(
+        getattr(dashboard, "mode", None) == "yaml"
+        for dashboard in (dashboards.get(None), dashboards.get("lovelace"))
+        if dashboard is not None
+    )
     result = await _search(component_ws, "anything")
 
-    assert (result["yaml_skipped"], result["load_failed"]) == (2, 0)
+    assert (result["yaml_skipped"], result["load_failed"]) == (
+        1 + int(default_is_yaml),
+        0,
+    )
 
 
 async def test_dashboards_core_cannot_load_are_counted_not_silently_skipped(

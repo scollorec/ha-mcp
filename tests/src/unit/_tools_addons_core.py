@@ -17,6 +17,7 @@ in turn.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field, replace
@@ -42,12 +43,9 @@ from aiohasupervisor.models.addons import (
     SupervisorRole,
 )
 from aiohttp import WSMsgType, web
-from homeassistant.components.hassio import const as hassio_const
 from homeassistant.components.hassio import websocket_api as hassio_websocket_api
-from homeassistant.components.hassio.handler import HassIO
 from homeassistant.components.hassio.ingress import async_setup_ingress_view
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from homeassistant.util.async_ import get_scheduled_timer_handles
@@ -58,6 +56,8 @@ from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client.supervisor_client import make_supervisor_httpx_client
 from ha_mcp.tools import tools_addons
 from ha_mcp.tools.tools_addons import AddOnTools
+
+from ._supervisor_core import configure_supervisor
 
 SLUG = "local_target"
 # The token in the app's ingress URL, as Supervisor names it.
@@ -293,7 +293,11 @@ class Supervisor:
 def app_info(slug: str = SLUG, **changes: Any) -> dict[str, Any]:
     """``GET /addons/<slug>/info`` as Supervisor answers it: a started app with
     ingress, built from aiohasupervisor's model; ``changes`` replace its fields."""
+    model_fields: dict[str, Any] = {}
+    if "log_format" in inspect.signature(InstalledAddonComplete).parameters:
+        model_fields["log_format"] = "plain"
     info = InstalledAddonComplete(
+        **model_fields,
         apparmor=AppArmor.DEFAULT,
         auth_api=False,
         docker_api=False,
@@ -408,13 +412,8 @@ async def core_supervisor(
     Registered before Core's HTTP server starts, which freezes its routes, so a
     test takes it ahead of ``core_client``.
     """
-    monkeypatch.delenv("SUPERVISOR_TOKEN", raising=False)
-    monkeypatch.delenv("HA_MCP_EMBEDDED", raising=False)
     assert await async_setup_component(hass, "http", {})
-    hass.data[hassio_const.DATA_COMPONENT] = HassIO(
-        hass.loop, async_get_clientsession(hass), supervisor.url
-    )
-    hass.data[hassio_const.DATA_HASSIO_HOST] = supervisor.url
+    configure_supervisor(hass, supervisor.url, monkeypatch)
     hassio_websocket_api.async_load_websocket_api(hass)
     async_setup_ingress_view(hass)
     return supervisor

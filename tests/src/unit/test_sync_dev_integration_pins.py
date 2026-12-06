@@ -23,6 +23,7 @@ from pathlib import Path
 import homeassistant.components
 import pytest
 import yaml
+from homeassistant.const import __version__ as HA_VERSION
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
@@ -117,12 +118,34 @@ def test_committed_pins_are_what_the_sync_writes_for_the_dev_group_core(
     for source, target in zip(committed, synced, strict=True):
         shutil.copyfile(source, target)
     version = sync.checker.dev_group_core_version(committed[0].read_text("utf-8"))
+    if version != HA_VERSION:
+        pytest.skip(
+            f"installed Core {HA_VERSION} does not match the committed dev pin {version}"
+        )
     _serve(monkeypatch, version, _installed_manifests())
 
     assert sync.main(tmp_path) == 0
 
     for source, target in zip(committed, synced, strict=True):
         assert target.read_text("utf-8") == source.read_text("utf-8")
+
+
+def test_beta_core_requirements_use_the_requested_cores_manifests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requested = _serve(
+        monkeypatch,
+        "2026.12.0",
+        _manifests(hassio=["aiohasupervisor==0.11.0"]),
+    )
+
+    assert sync.requirements_for_core("2026.12.0") == {
+        "aiohasupervisor": "aiohasupervisor==0.11.0"
+    }
+    assert set(requested) == {
+        _MANIFEST_URL.format(version="2026.12.0", domain=domain)
+        for domain in sync.INTEGRATIONS
+    }
 
 
 def test_marked_blocks_sit_in_the_dev_group_and_the_uv_ignore_list() -> None:

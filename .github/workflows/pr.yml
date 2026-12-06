@@ -705,6 +705,37 @@ jobs:
         uv run --no-sync python -c \
           'import os; from homeassistant.const import __version__ as v; assert v == os.environ["BETA_CORE"], v'
 
+    - name: Install beta Core integration requirements
+      if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
+      env:
+        BETA_CORE: ${{ steps.beta.outputs.version }}
+      run: |
+        uv run --no-sync python - <<'PY'
+        import os
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        sys.path.insert(0, str(Path("scripts").resolve()))
+        import sync_dev_integration_pins as sync
+
+        version = os.environ["BETA_CORE"]
+        requirements = sync.requirements_for_core(version)
+        if requirements is None:
+            raise SystemExit(
+                f"Could not fetch Core {version}'s integration manifests; "
+                "refusing to run beta tests with mismatched dependencies."
+            )
+        print(
+            f"Installing {len(requirements)} integration requirements "
+            f"from Home Assistant Core {version}"
+        )
+        subprocess.run(
+            ["uv", "pip", "install", "--python", sys.executable, *requirements.values()],
+            check=True,
+        )
+        PY
+
     - name: Set up Node.js
       if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -998,6 +1029,33 @@ jobs:
           git fetch --no-tags https://github.com/homeassistant-ai/ha-mcp.git refs/tags/stable:refs/tags/stable
         fi
         git rev-parse --verify refs/tags/stable >/dev/null
+
+    # The released component imports homeassistant.helpers.validation_errors,
+    # which was added in Core 2026.12. Resolve the current stable Core for this
+    # legacy-component update-path lane; the PR working tree remains covered by
+    # the ordinary E2E lanes on the repository's pinned image.
+    - name: Resolve current stable Core for released-component compatibility
+      run: |
+        metadata=$(curl --fail --silent --show-error \
+          https://version.home-assistant.io/stable.json)
+        core_version=$(python3 -c \
+          'import json, sys; print(json.load(sys.stdin)["homeassistant"]["default"])' \
+          <<<"$metadata")
+        if ! python3 - "$core_version" <<'PY'
+        import re
+        import sys
+        match = re.fullmatch(r"(\d{4})\.(\d{1,2})\.(\d+)", sys.argv[1])
+        if not match or tuple(map(int, match.groups())) < (2026, 12, 0):
+            raise SystemExit(1)
+        PY
+        then
+          echo "::error::Current stable Core ($core_version) does not meet the released component's minimum API requirement (2026.12.0)."
+          exit 1
+        fi
+        image="ghcr.io/home-assistant/home-assistant:$core_version"
+        echo "HA_IMAGE_GHCR=$image" >> "$GITHUB_ENV"
+        echo "HA_TEST_IMAGE=$image" >> "$GITHUB_ENV"
+        echo "Update-path lane will use $image"
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4

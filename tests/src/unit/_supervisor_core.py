@@ -1,15 +1,17 @@
-"""Core's own ``supervisor/api`` in front of a Supervisor that ``aioclient_mock`` answers.
+"""Configure Home Assistant Core's Supervisor bridge for unit tests.
 
-A unit test has no Supervisor. ``hassio``'s client and WebSocket API are set up
-as ``hassio``'s ``async_setup`` sets them up (``HassIO`` in ``hass.data``, then
-``async_load_websocket_api``), so Core validates every command and builds every
-reply. Only the Supervisor's HTTP API at its address is replaced, answered by
-``aioclient_mock`` as Core's own hassio tests answer it.
+Core 2026.12 replaced the legacy ``hass.data`` Supervisor client with a
+connection resolved from ``SUPERVISOR`` and ``SUPERVISOR_TOKEN``. Keep both
+Core APIs supported here. The test process hosts the embedded HA-MCP server
+alongside Core, so set ``HA_MCP_EMBEDDED``: Core itself has a Supervisor token,
+but it must not be mistaken for an add-on container by HA-MCP's runtime checks.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import importlib
+import inspect
+from typing import Any, cast
 
 import pytest
 from homeassistant.components.hassio import const as hassio_const
@@ -18,9 +20,53 @@ from homeassistant.components.hassio.handler import HassIO
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+from yarl import URL
 
 # The Supervisor's address, as Core's hassio tests give it.
 SUPERVISOR = "127.0.0.1"
+
+
+def create_supervisor_connection(hass: HomeAssistant, host: str) -> Any:
+    """Build Core 2026.12's shared Supervisor transport."""
+    handler = cast(
+        Any, importlib.import_module("homeassistant.components.hassio.handler")
+    )
+    connection_type = handler.SupervisorConnection
+    return connection_type(
+        session=async_get_clientsession(hass),
+        base_url=URL(f"http://{host}"),
+    )
+
+
+def create_hassio(hass: HomeAssistant, host: str) -> HassIO:
+    """Build Core's HassIO client on both the old and connection-based APIs."""
+    session = async_get_clientsession(hass)
+    if "connection" in inspect.signature(HassIO).parameters:
+        return cast(Any, HassIO)(create_supervisor_connection(hass, host))
+    return HassIO(hass.loop, session, host)
+
+
+def create_hassio_view(hass: HomeAssistant, host: str) -> Any:
+    """Build Core's Supervisor proxy view on both supported constructor APIs."""
+    http_module = cast(
+        Any, importlib.import_module("homeassistant.components.hassio.http")
+    )
+    hassio_view = http_module.HassIOView
+    if "connection" in inspect.signature(hassio_view).parameters:
+        return hassio_view(create_supervisor_connection(hass, host))
+    return hassio_view(host, async_get_clientsession(hass))
+
+
+def configure_supervisor(
+    hass: HomeAssistant, host: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Configure Core's Supervisor transport across the 2026.12 API change."""
+    monkeypatch.setenv("HA_MCP_EMBEDDED", "1")
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "abcdefgh")
+    monkeypatch.setenv("SUPERVISOR", host)
+    if hasattr(hassio_const, "DATA_COMPONENT"):
+        hass.data[hassio_const.DATA_COMPONENT] = create_hassio(hass, host)
+        hass.data[hassio_const.DATA_HASSIO_HOST] = host
 
 
 def load_supervisor_api(
@@ -31,10 +77,7 @@ def load_supervisor_api(
 ) -> None:
     """Register Core's ``supervisor/api``; the Supervisor answers each
     ``(method, path)`` in ``answers`` with ``{"result": "ok", "data": ...}``."""
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "abcdefgh")
-    hass.data[hassio_const.DATA_COMPONENT] = HassIO(
-        hass.loop, async_get_clientsession(hass), SUPERVISOR
-    )
+    configure_supervisor(hass, SUPERVISOR, monkeypatch)
     hassio_websocket_api.async_load_websocket_api(hass)
     for (method, path), data in answers.items():
         aioclient_mock.request(

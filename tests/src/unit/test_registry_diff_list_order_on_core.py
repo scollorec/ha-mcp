@@ -24,6 +24,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers import label_registry as lr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 from starlette.requests import Request
@@ -42,6 +43,11 @@ from ._command_faults import received, taking
 from ._registry_item_snapshots import _snapshot
 
 
+@pytest.fixture(autouse=True)
+def load_core_label_registry(label_registry: lr.LabelRegistry) -> None:
+    """Load Core's label registry before tests create or attach label IDs."""
+
+
 async def _snapshot_reversing(
     backup_manager: BackupManager, domain: str, entity_id: str, *keys: str
 ) -> str:
@@ -54,6 +60,14 @@ async def _snapshot_reversing(
         stored["config"][key].reverse()
     path.write_text(yaml.safe_dump(stored))
     return path.name
+
+
+def _test_labels(hass: HomeAssistant) -> tuple[str, str]:
+    """Create the two Core labels used by the order-diff tests."""
+    label_registry = lr.async_get(hass)
+    first = label_registry.async_create("First")
+    second = label_registry.async_create("Second")
+    return first.label_id, second.label_id
 
 
 def _device(hass: HomeAssistant) -> dr.DeviceEntry:
@@ -69,7 +83,7 @@ def _device(hass: HomeAssistant) -> dr.DeviceEntry:
             (dr.CONNECTION_NETWORK_MAC, "aa:bb:cc:00:00:02"),
         },
     )
-    updated = devices.async_update_device(device.id, labels={"first", "second"})
+    updated = devices.async_update_device(device.id, labels=set(_test_labels(hass)))
     assert updated is not None
     return updated
 
@@ -87,7 +101,7 @@ async def test_an_entity_diff_ignores_the_order_core_lists_labels_in(
     them in is no difference."""
     entities = er.async_get(hass)
     entity = entities.async_get_or_create("light", "test", "1")
-    entities.async_update_entity(entity.entity_id, labels={"first", "second"})
+    entities.async_update_entity(entity.entity_id, labels=set(_test_labels(hass)))
     snapshot = await _snapshot_reversing(
         backup_manager, "entity", entity.entity_id, "labels"
     )
@@ -184,7 +198,13 @@ async def test_a_device_diff_with_the_component_reports_a_label_that_changed(
     device = _device(hass)
     path = await backup_manager.maybe_snapshot("device", device.id, force=True)
     assert path is not None
-    dr.async_get(hass).async_update_device(device.id, labels={"first", "third"})
+    label_registry = lr.async_get(hass)
+    first = label_registry.async_get_label_by_name("First")
+    third = label_registry.async_create("Third")
+    assert first is not None
+    dr.async_get(hass).async_update_device(
+        device.id, labels={first.label_id, third.label_id}
+    )
 
     diff = cast(DiffResponse, await backup_manager.diff_snapshot(path.name))
 

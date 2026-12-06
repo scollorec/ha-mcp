@@ -37,17 +37,15 @@ from aiohasupervisor.models import (
 )
 from aiohttp import web
 from homeassistant.auth.providers.homeassistant import HassAuthProvider
-from homeassistant.components.hassio import const as hassio_const
 from homeassistant.components.hassio import websocket_api as hassio_websocket_api
-from homeassistant.components.hassio.handler import HassIO
 from homeassistant.components.websocket_api.const import DATA_CONNECTIONS
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.setup import async_setup_component
 
 from tests.haos_image_build import build_image
 from tests.haos_image_build.build_image import HAWebSocket, OAuthCredentials, onboard
 
+from ._supervisor_core import configure_supervisor
 from ._tools_addons_core import Supervisor, TargetApp
 from ._tools_addons_core import target_app as target_app
 from ._ws_transport import until
@@ -274,10 +272,7 @@ async def _haos(
     # Core's frontend serves the /manifest.json the builder waits on after a
     # Core update.
     assert await async_setup_component(hass, "frontend", {})
-    hass.data[hassio_const.DATA_COMPONENT] = HassIO(
-        hass.loop, async_get_clientsession(hass), supervisor.url
-    )
-    hass.data[hassio_const.DATA_HASSIO_HOST] = supervisor.url
+    configure_supervisor(hass, supervisor.url, monkeypatch)
     server = await aiohttp_client(hass.http.app)
     relay = Relay(server.port)
     await relay.start()
