@@ -298,14 +298,39 @@ def _update_registry_credentials(
         return None
 
     providers = parse_remote_mcp_providers(registry_value)
+    providers_by_id = {provider["id"]: provider for provider in providers}
     current = data.get(DATA_REMOTE_MCP_PROVIDER_CREDENTIALS, {})
     credentials = dict(current) if isinstance(current, dict) else {}
+
+    # A secret is bound to the provider's exact destination and auth semantics.
+    # Reusing a Stitch key after changing the provider to another URL or auth
+    # mode could disclose that key to a different upstream.
+    previous_registry = entry.options.get(OPT_REMOTE_MCP_PROVIDERS_JSON)
+    try:
+        previous_providers = {
+            provider["id"]: provider
+            for provider in parse_remote_mcp_providers(previous_registry)
+        }
+    except ValueError:
+        # An invalid or missing prior registry provides no trustworthy binding.
+        previous_providers = {}
+
     valid_auth_ids = {
         provider["id"] for provider in providers if provider["auth_type"] != AUTH_NONE
     }
-    credentials = {
-        key: value for key, value in credentials.items() if key in valid_auth_ids
-    }
+    for provider_id in list(credentials):
+        previous = previous_providers.get(provider_id)
+        updated = providers_by_id.get(provider_id)
+        if (
+            provider_id not in valid_auth_ids
+            or previous is None
+            or updated is None
+            or any(
+                previous.get(field, "") != updated.get(field, "")
+                for field in ("url", "auth_type", "auth_header")
+            )
+        ):
+            credentials.pop(provider_id, None)
     clear_ids = user_input.get(OPT_REMOTE_MCP_CLEAR_PROVIDER_CREDENTIALS, "") or ""
     for raw_provider_id in str(clear_ids).split(","):
         provider_id = raw_provider_id.strip().lower()
