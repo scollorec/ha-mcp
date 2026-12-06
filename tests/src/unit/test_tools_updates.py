@@ -223,9 +223,7 @@ class TestReleaseNotes:
 
     def test_structured_websocket_payload_keeps_release_note_messages(self) -> None:
         notes = "## 1.1.0\\n- Faster startup"
-        messages = [
-            {"severity": "warning", "message": "Some notes are untranslated."}
-        ]
+        messages = [{"severity": "warning", "message": "Some notes are untranslated."}]
 
         normalized_notes, normalized_messages = normalize_release_notes_payload(
             {"release_notes": notes, "messages": messages}
