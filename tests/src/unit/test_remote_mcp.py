@@ -6,8 +6,11 @@ import json
 from unittest.mock import Mock, patch
 
 import pytest
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ha_mcp_tools.const import (
+    DOMAIN,
     DATA_REMOTE_MCP_BEARER_TOKEN,
     DATA_REMOTE_MCP_PROVIDER_CREDENTIALS,
     DATA_REMOTE_MCP_STITCH_API_KEY,
@@ -261,6 +264,21 @@ def test_provider_registry_rejects_invalid_configuration(registry: str) -> None:
         parse_remote_mcp_providers(registry)
 
 
+def _entry_with_provider_registry(
+    hass: HomeAssistant,
+    providers: list[dict[str, object]],
+    credentials: dict[str, str],
+) -> MockConfigEntry:
+    """Create a real Core config entry for provider credential tests."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: credentials},
+        options={OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps(providers)},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
 @pytest.mark.parametrize(
     ("previous_provider", "updated_provider"),
     [
@@ -322,15 +340,15 @@ def test_provider_registry_rejects_invalid_configuration(registry: str) -> None:
         ),
     ],
 )
-def test_provider_security_context_change_clears_existing_credential(
+async def test_provider_security_context_change_clears_existing_credential(
+    hass: HomeAssistant,
     previous_provider: dict[str, object],
     updated_provider: dict[str, object],
 ) -> None:
     provider_id = str(previous_provider["id"])
-    hass = Mock()
-    entry = Mock()
-    entry.options = {OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])}
-    entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {provider_id: "old-secret"}}
+    entry = _entry_with_provider_registry(
+        hass, [previous_provider], {provider_id: "old-secret"}
+    )
     registry = json.dumps([updated_provider])
     user_input = {OPT_REMOTE_MCP_PROVIDERS_JSON: registry}
 
@@ -342,11 +360,12 @@ def test_provider_security_context_change_clears_existing_credential(
         schedule_reload=False,
     )
 
-    saved_data = hass.config_entries.async_update_entry.call_args.kwargs["data"]
-    assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in saved_data
+    assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in entry.data
 
 
-def test_provider_security_context_change_accepts_fresh_credential() -> None:
+async def test_provider_security_context_change_accepts_fresh_credential(
+    hass: HomeAssistant,
+) -> None:
     previous_provider = {
         "id": "stitch",
         "name": "Google Stitch",
@@ -363,10 +382,9 @@ def test_provider_security_context_change_accepts_fresh_credential() -> None:
         "auth_type": "bearer",
         "enabled": True,
     }
-    hass = Mock()
-    entry = Mock()
-    entry.options = {OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])}
-    entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "old-secret"}}
+    entry = _entry_with_provider_registry(
+        hass, [previous_provider], {"stitch": "old-secret"}
+    )
     registry = json.dumps([updated_provider])
     user_input = {
         OPT_REMOTE_MCP_PROVIDERS_JSON: registry,
@@ -383,13 +401,14 @@ def test_provider_security_context_change_accepts_fresh_credential() -> None:
         schedule_reload=False,
     )
 
-    saved_data = hass.config_entries.async_update_entry.call_args.kwargs["data"]
-    assert saved_data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {
+    assert entry.data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {
         "stitch": "fresh-secret"
     }
 
 
-def test_provider_metadata_only_changes_keep_credential() -> None:
+async def test_provider_metadata_only_changes_keep_credential(
+    hass: HomeAssistant,
+) -> None:
     previous_provider = {
         "id": "stitch",
         "name": "Google Stitch",
@@ -403,10 +422,10 @@ def test_provider_metadata_only_changes_keep_credential() -> None:
         "name": "Google Stitch Design",
         "namespace": "google_stitch",
     }
-    hass = Mock()
-    entry = Mock()
-    entry.options = {OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])}
-    entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "stitch-secret"}}
+    entry = _entry_with_provider_registry(
+        hass, [previous_provider], {"stitch": "stitch-secret"}
+    )
+    original_data = dict(entry.data)
     registry = json.dumps([updated_provider])
 
     adopt_remote_mcp_token(
@@ -417,7 +436,7 @@ def test_provider_metadata_only_changes_keep_credential() -> None:
         schedule_reload=False,
     )
 
-    hass.config_entries.async_update_entry.assert_not_called()
+    assert entry.data == original_data
     assert entry.data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {
         "stitch": "stitch-secret"
     }
