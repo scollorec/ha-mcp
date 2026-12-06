@@ -1,4 +1,4 @@
-"""Release-note retrieval and Core response compatibility helpers."""
+""""Release-note retrieval and Core response compatibility helpers."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ async def _fetch_github_release_notes(release_url: str) -> dict[str, str] | None
     """Fetch a release body from GitHub API with raw-CDN fallback."""
     try:
         github_pattern = (
-            r"https://github\.com/([^/]+)/([^/]+)/releases(?:/tag)?/([^/?#]+)"
+            r"https://github\\.com/([^/]+)/([^/]+)/releases(?:/tag)?/([^/?#]+)"
         )
         match = re.match(github_pattern, release_url)
         if not match:
@@ -175,9 +175,7 @@ async def fetch_release_notes(
             if notes:
                 return notes, "websocket", messages
     except Exception as ws_error:  # noqa: BLE001
-        _LOGGER.debug(
-            "WebSocket release_notes failed for %s: %s", entity_id, ws_error
-        )
+        _LOGGER.debug("WebSocket release_notes failed for %s: %s", entity_id, ws_error)
 
     release_url = attributes.get("release_url")
     if release_url:
