@@ -27,8 +27,8 @@ from custom_components.ha_mcp_tools.remote_mcp import (
     register_remote_mcp_upstream,
     remote_mcp_config_error,
     remote_mcp_config_snapshot,
+    adopt_remote_mcp_token,
     remote_mcp_form_errors,
-    _update_registry_credentials,
 )
 from ha_mcp._vendor.fastmcp.server.providers.proxy import ProxyProvider
 from ha_mcp.providers.home_assistant_core import HomeAssistantCoreMCPProvider
@@ -327,19 +327,23 @@ def test_provider_security_context_change_clears_existing_credential(
     updated_provider: dict[str, object],
 ) -> None:
     provider_id = str(previous_provider["id"])
+    hass = Mock()
     entry = Mock()
-    entry.options = {
-        OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])
-    }
+    entry.options = {OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])}
     entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {provider_id: "old-secret"}}
-    data = dict(entry.data)
+    registry = json.dumps([updated_provider])
+    user_input = {OPT_REMOTE_MCP_PROVIDERS_JSON: registry}
 
-    changed = _update_registry_credentials(
-        data, entry, {}, json.dumps([updated_provider])
+    adopt_remote_mcp_token(
+        hass,
+        entry,
+        user_input,
+        {OPT_REMOTE_MCP_PROVIDERS_JSON: registry},
+        schedule_reload=False,
     )
 
-    assert changed is True
-    assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in data
+    saved_data = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+    assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in saved_data
 
 
 def test_provider_security_context_change_accepts_fresh_credential() -> None:
@@ -359,24 +363,28 @@ def test_provider_security_context_change_accepts_fresh_credential() -> None:
         "auth_type": "bearer",
         "enabled": True,
     }
+    hass = Mock()
     entry = Mock()
-    entry.options = {
-        OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])
-    }
+    entry.options = {OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])}
     entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "old-secret"}}
-    data = dict(entry.data)
+    registry = json.dumps([updated_provider])
     user_input = {
+        OPT_REMOTE_MCP_PROVIDERS_JSON: registry,
         OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: json.dumps(
             {"stitch": "fresh-secret"}
-        )
+        ),
     }
 
-    changed = _update_registry_credentials(
-        data, entry, user_input, json.dumps([updated_provider])
+    adopt_remote_mcp_token(
+        hass,
+        entry,
+        user_input,
+        {OPT_REMOTE_MCP_PROVIDERS_JSON: registry},
+        schedule_reload=False,
     )
 
-    assert changed is True
-    assert data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {
+    saved_data = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+    assert saved_data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {
         "stitch": "fresh-secret"
     }
 
@@ -395,19 +403,22 @@ def test_provider_metadata_changes_keep_credential_when_security_context_is_stab
         "name": "Google Stitch Design",
         "namespace": "google_stitch",
     }
+    hass = Mock()
     entry = Mock()
-    entry.options = {
-        OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])
-    }
+    entry.options = {OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])}
     entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "stitch-secret"}}
-    data = dict(entry.data)
+    registry = json.dumps([updated_provider])
 
-    changed = _update_registry_credentials(
-        data, entry, {}, json.dumps([updated_provider])
+    adopt_remote_mcp_token(
+        hass,
+        entry,
+        {OPT_REMOTE_MCP_PROVIDERS_JSON: registry},
+        {OPT_REMOTE_MCP_PROVIDERS_JSON: registry},
+        schedule_reload=False,
     )
 
-    assert changed is False
-    assert data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {"stitch": "stitch-secret"}
+    hass.config_entries.async_update_entry.assert_not_called()
+    assert entry.data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {"stitch": "stitch-secret"}
 
 
 def test_provider_registry_snapshot_keeps_secrets_separate_from_metadata() -> None:
