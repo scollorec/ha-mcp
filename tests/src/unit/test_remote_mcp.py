@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import Mock, patch
 
 import pytest
@@ -71,9 +72,16 @@ def test_legacy_bearer_credentials_require_https() -> None:
 
 @pytest.mark.parametrize("auth_type", ["bearer", "api_key"])
 def test_registry_rejects_authenticated_http_providers(auth_type: str) -> None:
-    registry = (
-        '[{"id":"fedora","name":"Fedora","url":"http://192.168.1.55:8765/mcp",'
-        f'"namespace":"fedora","auth_type":"{auth_type}"}]'
+    registry = json.dumps(
+        [
+            {
+                "id": "fedora",
+                "name": "Fedora",
+                "url": ENDPOINT,
+                "namespace": "fedora",
+                "auth_type": auth_type,
+            }
+        ]
     )
     with pytest.raises(ValueError, match="invalid_remote_mcp_providers"):
         parse_remote_mcp_providers(registry)
