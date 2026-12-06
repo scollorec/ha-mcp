@@ -21,13 +21,13 @@ from custom_components.ha_mcp_tools.const import (
     OPT_REMOTE_MCP_URL,
 )
 from custom_components.ha_mcp_tools.remote_mcp import (
+    adopt_remote_mcp_token,
     normalize_remote_mcp_options,
     parse_remote_mcp_providers,
     register_remote_mcp_if_configured,
     register_remote_mcp_upstream,
     remote_mcp_config_error,
     remote_mcp_config_snapshot,
-    adopt_remote_mcp_token,
     remote_mcp_form_errors,
 )
 from ha_mcp._vendor.fastmcp.server.providers.proxy import ProxyProvider
@@ -389,7 +389,7 @@ def test_provider_security_context_change_accepts_fresh_credential() -> None:
     }
 
 
-def test_provider_metadata_changes_keep_credential_when_security_context_is_stable() -> None:
+def test_provider_metadata_only_changes_keep_credential() -> None:
     previous_provider = {
         "id": "stitch",
         "name": "Google Stitch",
@@ -418,7 +418,9 @@ def test_provider_metadata_changes_keep_credential_when_security_context_is_stab
     )
 
     hass.config_entries.async_update_entry.assert_not_called()
-    assert entry.data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {"stitch": "stitch-secret"}
+    assert entry.data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {
+        "stitch": "stitch-secret"
+    }
 
 
 def test_provider_registry_snapshot_keeps_secrets_separate_from_metadata() -> None:
