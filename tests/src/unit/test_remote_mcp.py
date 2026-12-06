@@ -16,6 +16,7 @@ from custom_components.ha_mcp_tools.const import (
     OPT_REMOTE_MCP_BEARER_TOKEN,
     OPT_REMOTE_MCP_NAMESPACE,
     OPT_REMOTE_MCP_PROVIDERS_JSON,
+    OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON,
     OPT_REMOTE_MCP_STITCH_API_KEY,
     OPT_REMOTE_MCP_URL,
 )
@@ -27,6 +28,7 @@ from custom_components.ha_mcp_tools.remote_mcp import (
     remote_mcp_config_error,
     remote_mcp_config_snapshot,
     remote_mcp_form_errors,
+    _update_registry_credentials,
 )
 from ha_mcp._vendor.fastmcp.server.providers.proxy import ProxyProvider
 from ha_mcp.providers.home_assistant_core import HomeAssistantCoreMCPProvider
@@ -257,6 +259,155 @@ def test_provider_registry_parses_stitch_and_multiple_independent_providers() ->
 def test_provider_registry_rejects_invalid_configuration(registry: str) -> None:
     with pytest.raises(ValueError, match="invalid_remote_mcp_providers"):
         parse_remote_mcp_providers(registry)
+
+
+@pytest.mark.parametrize(
+    ("previous_provider", "updated_provider"),
+    [
+        (
+            {
+                "id": "stitch",
+                "name": "Google Stitch",
+                "url": "https://stitch.googleapis.com/mcp",
+                "namespace": "stitch",
+                "auth_type": "stitch_api_key",
+                "enabled": True,
+            },
+            {
+                "id": "stitch",
+                "name": "Other upstream",
+                "url": "https://other.example/mcp",
+                "namespace": "stitch",
+                "auth_type": "bearer",
+                "enabled": True,
+            },
+        ),
+        (
+            {
+                "id": "workspace",
+                "name": "Workspace",
+                "url": "https://workspace.example/mcp",
+                "namespace": "workspace",
+                "auth_type": "api_key",
+                "auth_header": "X-Workspace-Key",
+                "enabled": True,
+            },
+            {
+                "id": "workspace",
+                "name": "Workspace",
+                "url": "https://workspace.example/mcp",
+                "namespace": "workspace",
+                "auth_type": "api_key",
+                "auth_header": "X-Other-Key",
+                "enabled": True,
+            },
+        ),
+        (
+            {
+                "id": "workspace",
+                "name": "Workspace",
+                "url": "https://workspace.example/mcp",
+                "namespace": "workspace",
+                "auth_type": "bearer",
+                "enabled": True,
+            },
+            {
+                "id": "workspace",
+                "name": "Workspace",
+                "url": "https://other.example/mcp",
+                "namespace": "workspace",
+                "auth_type": "bearer",
+                "enabled": True,
+            },
+        ),
+    ],
+)
+def test_provider_security_context_change_clears_existing_credential(
+    previous_provider: dict[str, object],
+    updated_provider: dict[str, object],
+) -> None:
+    provider_id = str(previous_provider["id"])
+    entry = Mock()
+    entry.options = {
+        OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])
+    }
+    entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {provider_id: "old-secret"}}
+    data = dict(entry.data)
+
+    changed = _update_registry_credentials(
+        data, entry, {}, json.dumps([updated_provider])
+    )
+
+    assert changed is True
+    assert DATA_REMOTE_MCP_PROVIDER_CREDENTIALS not in data
+
+
+def test_provider_security_context_change_accepts_fresh_credential() -> None:
+    previous_provider = {
+        "id": "stitch",
+        "name": "Google Stitch",
+        "url": "https://stitch.googleapis.com/mcp",
+        "namespace": "stitch",
+        "auth_type": "stitch_api_key",
+        "enabled": True,
+    }
+    updated_provider = {
+        "id": "stitch",
+        "name": "Other upstream",
+        "url": "https://other.example/mcp",
+        "namespace": "stitch",
+        "auth_type": "bearer",
+        "enabled": True,
+    }
+    entry = Mock()
+    entry.options = {
+        OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])
+    }
+    entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "old-secret"}}
+    data = dict(entry.data)
+    user_input = {
+        OPT_REMOTE_MCP_PROVIDER_CREDENTIALS_JSON: json.dumps(
+            {"stitch": "fresh-secret"}
+        )
+    }
+
+    changed = _update_registry_credentials(
+        data, entry, user_input, json.dumps([updated_provider])
+    )
+
+    assert changed is True
+    assert data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {
+        "stitch": "fresh-secret"
+    }
+
+
+def test_provider_metadata_changes_keep_credential_when_security_context_is_stable() -> None:
+    previous_provider = {
+        "id": "stitch",
+        "name": "Google Stitch",
+        "url": "https://stitch.googleapis.com/mcp",
+        "namespace": "stitch",
+        "auth_type": "stitch_api_key",
+        "enabled": True,
+    }
+    updated_provider = {
+        **previous_provider,
+        "name": "Google Stitch Design",
+        "namespace": "google_stitch",
+    }
+    entry = Mock()
+    entry.options = {
+        OPT_REMOTE_MCP_PROVIDERS_JSON: json.dumps([previous_provider])
+    }
+    entry.data = {DATA_REMOTE_MCP_PROVIDER_CREDENTIALS: {"stitch": "stitch-secret"}}
+    data = dict(entry.data)
+
+    changed = _update_registry_credentials(
+        data, entry, {}, json.dumps([updated_provider])
+    )
+
+    assert changed is False
+    assert data[DATA_REMOTE_MCP_PROVIDER_CREDENTIALS] == {"stitch": "stitch-secret"}
 
 
 def test_provider_registry_snapshot_keeps_secrets_separate_from_metadata() -> None:
