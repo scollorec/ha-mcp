@@ -217,6 +217,7 @@ class TestReleaseNotes:
             notes,
             "websocket",
         )
+        assert "release_notes_hint" not in result
         assert web.requested == []
 
     async def test_structured_websocket_payload_keeps_release_note_messages(
@@ -227,7 +228,9 @@ class TestReleaseNotes:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         notes = "## 1.1.0\n- Faster startup"
-        messages = [{"severity": "warning", "message": "Some notes are untranslated."}]
+        messages = [
+            {"severity": "warning", "message": "Some notes are untranslated."}
+        ]
         await set_up_updates(
             hass,
             SoftwareUpdate(
@@ -247,7 +250,9 @@ class TestReleaseNotes:
                 }
             return await original_send(message)
 
-        monkeypatch.setattr(core_client, "send_websocket_message", send_structured_response)
+        monkeypatch.setattr(
+            core_client, "send_websocket_message", send_structured_response
+        )
 
         result = await manage_updates(
             core_client, action="get", entity_ids=["update.thing"]
@@ -256,6 +261,7 @@ class TestReleaseNotes:
         assert result["release_notes"] == notes
         assert result["release_notes_source"] == "websocket"
         assert result["release_notes_messages"] == messages
+        assert "release_notes_hint" not in result
         assert web.requested == []
 
     async def test_hint_links_the_release_when_no_changelog_file_exists(
