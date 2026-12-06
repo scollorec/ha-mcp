@@ -67,7 +67,7 @@ async def _fetch_github_release_notes(release_url: str) -> dict[str, str] | None
     """Fetch a release body from GitHub API with raw-CDN fallback."""
     try:
         github_pattern = (
-            r"https://github\\.com/([^/]+)/([^/]+)/releases(?:/tag)?/([^/?#]+)"
+            r"https://github\.com/([^/]+)/([^/]+)/releases(?:/tag)?/([^/?#]+)"
         )
         match = re.match(github_pattern, release_url)
         if not match:
