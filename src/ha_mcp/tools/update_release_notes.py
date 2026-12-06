@@ -94,7 +94,8 @@ async def _fetch_github_release_notes(release_url: str) -> dict[str, str] | None
                 remaining = response.headers.get("X-RateLimit-Remaining", "0")
                 if remaining == "0":
                     _LOGGER.warning(
-                        "GitHub API rate limit exceeded for %s; trying raw CDN fallback",
+                        "GitHub API rate limit exceeded for %s; "
+                        "trying raw CDN fallback",
                         api_url,
                     )
             else:
@@ -121,7 +122,10 @@ async def _fetch_core_release_notes(version: str) -> dict[str, str] | None:
     """Fetch Home Assistant Core release notes from its GitHub release tag."""
     try:
         async with httpx.AsyncClient(timeout=15.0) as http_client:
-            api_url = f"https://api.github.com/repos/home-assistant/core/releases/tags/{version}"
+            api_url = (
+                "https://api.github.com/repos/home-assistant/core/releases/tags/"
+                f"{version}"
+            )
             response = await http_client.get(
                 api_url,
                 headers={
