@@ -1,7 +1,7 @@
 """Configure Home Assistant Core's Supervisor bridge for unit tests.
 
 Core 2026.12 replaced the legacy ``hass.data`` Supervisor client with a
-connection resolved from ``SUPERVISOR`` and ``SUPERVISOR_TOKEN`. Keep both
+connection resolved from ``SUPERVISOR`` and ``SUPERVISOR_TOKEN``. Keep both
 Core APIs supported here. The test process hosts the embedded HA-MCP server
 alongside Core, so set ``HA_MCP_EMBEDDED``: Core itself has a Supervisor token,
 but it must not be mistaken for an add-on container by HA-MCP's runtime checks.
