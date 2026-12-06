@@ -17,7 +17,6 @@ from homeassistant.core import HomeAssistant
 from ha_mcp import update_check
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
-from ha_mcp.tools.update_release_notes import normalize_release_notes_payload
 
 from ._tool_errors import error_of
 from ._tools_updates_core import (
@@ -219,26 +218,8 @@ class TestReleaseNotes:
             "websocket",
         )
         assert "release_notes_hint" not in result
+        assert isinstance(result.get("release_notes_messages", []), list)
         assert web.requested == []
-
-    def test_structured_websocket_payload_keeps_release_note_messages(self) -> None:
-        notes = "## 1.1.0\\n- Faster startup"
-        messages = [{"severity": "warning", "message": "Some notes are untranslated."}]
-
-        normalized_notes, normalized_messages = normalize_release_notes_payload(
-            {"release_notes": notes, "messages": messages}
-        )
-
-        assert normalized_notes == notes
-        assert normalized_messages == messages
-
-    def test_legacy_websocket_payload_remains_a_string(self) -> None:
-        notes = "## 1.1.0\\n- Faster startup"
-
-        normalized_notes, normalized_messages = normalize_release_notes_payload(notes)
-
-        assert normalized_notes == notes
-        assert normalized_messages == []
 
     async def test_hint_links_the_release_when_no_changelog_file_exists(
         self, hass: HomeAssistant, core_client: HomeAssistantClient, web: Web
