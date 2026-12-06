@@ -564,13 +564,17 @@ class UpdateTools:
         }
 
         # Try to fetch release notes
-        release_notes, release_notes_source = await self._fetch_release_notes(
-            entity_id, attributes, latest_version
-        )
+        (
+            release_notes,
+            release_notes_source,
+            release_notes_messages,
+        ) = await self._fetch_release_notes(entity_id, attributes, latest_version)
 
         if release_notes:
             result["release_notes"] = release_notes
             result["release_notes_source"] = release_notes_source
+        if release_notes_messages:
+            result["release_notes_messages"] = release_notes_messages
         else:
             release_url = attributes.get("release_url")
             if release_url:
@@ -606,9 +610,11 @@ class UpdateTools:
         entity_id: str,
         attributes: dict[str, Any],
         latest_version: str,
-    ) -> tuple[Any, str | None]:
-        """Fetch release notes from WebSocket, GitHub, or Core API. Returns (notes, source)."""
-        # Try WebSocket update/release_notes first
+    ) -> tuple[str | None, str | None, list[dict[str, str]]]:
+        """Fetch release notes from WebSocket, GitHub, or Core API."""
+        # Try WebSocket update/release_notes first. Core 2026.12 wraps its
+        # notes in a payload alongside translated status messages; older Core
+        # releases return the notes string directly.
         try:
             ws_result = await self._client.send_websocket_message(
                 {
@@ -617,7 +623,17 @@ class UpdateTools:
                 }
             )
             if ws_result.get("success") and ws_result.get("result"):
-                return ws_result.get("result"), "websocket"
+                payload = ws_result["result"]
+                if isinstance(payload, dict):
+                    notes = payload.get("release_notes")
+                    messages = payload.get("messages", [])
+                    if not isinstance(messages, list):
+                        messages = []
+                else:
+                    notes = payload
+                    messages = []
+                if isinstance(notes, str) and notes:
+                    return notes, "websocket", messages
         except Exception as ws_error:  # noqa: BLE001
             logger.debug(f"WebSocket release_notes failed for {entity_id}: {ws_error}")
 
@@ -626,15 +642,15 @@ class UpdateTools:
         if release_url:
             github_result = await _fetch_github_release_notes(release_url)
             if github_result:
-                return github_result["notes"], github_result["source"]
+                return github_result["notes"], github_result["source"], []
 
         # Special handling for Home Assistant Core updates
         if "core" in entity_id.lower():
             core_result = await _fetch_core_release_notes(latest_version)
             if core_result:
-                return core_result["notes"], core_result["source"]
+                return core_result["notes"], core_result["source"], []
 
-        return None, None
+        return None, None, []
 
     async def _resolve_update_targets(
         self,
