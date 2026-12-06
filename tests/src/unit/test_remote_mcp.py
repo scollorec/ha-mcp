@@ -235,7 +235,7 @@ def test_provider_registry_parses_stitch_and_multiple_independent_providers() ->
           {"id":"stitch","name":"Google Stitch","url":"https://stitch.googleapis.com/mcp",
            "namespace":"stitch","auth_type":"stitch_api_key","enabled":true},
           {"id":"fedora","name":"Fedora workstation","url":"http://192.168.1.55:8765/mcp",
-           "namespace":"fedora","auth_type":"bearer","enabled":true}
+           "namespace":"fedora","auth_type":"none","enabled":true}
         ]"""
     )
     assert [provider["id"] for provider in providers] == ["stitch", "fedora"]
@@ -375,9 +375,7 @@ def test_legacy_stitch_api_key_snapshot_remains_compatible() -> None:
 @pytest.mark.parametrize("auth_type", ["bearer", "api_key"])
 def test_provider_runtime_rejects_credentials_over_http(auth_type: str) -> None:
     mcp = Mock()
-    with pytest.raises(
-        ValueError, match="remote_mcp_credentials_require_https"
-    ):
+    with pytest.raises(ValueError, match="remote_mcp_credentials_require_https"):
         register_remote_mcp_upstream(
             mcp,
             namespace="fedora",
