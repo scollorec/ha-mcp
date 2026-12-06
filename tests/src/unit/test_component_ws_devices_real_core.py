@@ -296,7 +296,10 @@ async def test_a_childs_empty_area_is_not_replaced_by_its_parents(
         identifiers={("test", "child")},
         parent_device_id=parent.id,
     )
-    device_registry.async_update_child_device(child.id, area_id="")
+    # Newer Core rejects an unknown area before it can be represented. This test
+    # intentionally exercises a corrupt stored value, so bypass only that guard.
+    with patch.object(dr, "_validate_area_and_labels", return_value=None, create=True):
+        device_registry.async_update_child_device(child.id, area_id="")
 
     result = await _get(component_ws, child.id)
 

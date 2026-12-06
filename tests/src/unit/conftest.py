@@ -35,6 +35,7 @@ pytest_plugins = [
     "tests.core_stand_in_guard",
     "tests.src.unit._core_client",
     "tests.src.unit._settings_script",
+    "tests.syrupy_diagnostics",
 ]
 
 # quickjs starts its shared worker thread on import; importing it here starts
@@ -68,29 +69,13 @@ def pytest_configure(config: pytest.Config) -> None:
     logging.getLogger().setLevel(logging.DEBUG)
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_finish(session: pytest.Session) -> None:
     for name, value in _PREVIOUS_ENV.items():
         if value is None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = value
-
-
-def pytest_collection_modifyitems(
-    config: pytest.Config, items: list[pytest.Item]
-) -> None:
-    """Keep this runner's share of the suite (``UNIT_TEST_SHARD``, set in CI)."""
-    shard = os.environ.get("UNIT_TEST_SHARD")
-    if not shard:
-        return
-    from ._shards import in_shard
-
-    kept: list[pytest.Item] = []
-    dropped: list[pytest.Item] = []
-    for item in items:
-        (kept if in_shard(item.nodeid, shard) else dropped).append(item)
-    config.hook.pytest_deselected(items=dropped)
-    items[:] = kept
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:

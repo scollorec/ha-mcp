@@ -42,20 +42,29 @@ def _run_async_tests_on_session_loop(session: Any, items: list[Any]) -> None:
         if is_async_test(item):
             item.add_marker(_SESSION_LOOP, append=False)
     e2e_dir = Path(__file__).parent
-    for fixturedefs in session._fixturemanager._arg2fixturedefs.values():
-        for fixturedef in fixturedefs:
-            func = fixturedef.func
-            if not (
-                inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)
-            ):
-                continue
-            if getattr(func, "_loop_scope", None) is not None:
-                continue
-            source = inspect.getsourcefile(func)
-            if source and Path(source).is_relative_to(e2e_dir):
-                # A class fixture is a bound method; its attributes live on
-                # the function, which pytest-asyncio's getattr reads through.
-                getattr(func, "__func__", func)._loop_scope = "session"
+    fixturemanager = session._fixturemanager
+    get_all_fixture_defs = getattr(fixturemanager, "_get_all_fixture_defs", None)
+    if get_all_fixture_defs is not None:
+        fixturedefs = get_all_fixture_defs()
+    else:
+        fixturedefs = (
+            fixturedef
+            for definitions in fixturemanager._arg2fixturedefs.values()
+            for fixturedef in definitions
+        )
+    for fixturedef in fixturedefs:
+        func = fixturedef.func
+        if not (
+            inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)
+        ):
+            continue
+        if getattr(func, "_loop_scope", None) is not None:
+            continue
+        source = inspect.getsourcefile(func)
+        if source and Path(source).is_relative_to(e2e_dir):
+            # A class fixture is a bound method; its attributes live on
+            # the function, which pytest-asyncio's getattr reads through.
+            getattr(func, "__func__", func)._loop_scope = "session"
 
 
 def _move_haos_tls_items_last(items: list[Any]) -> None:
