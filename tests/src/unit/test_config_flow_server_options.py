@@ -675,7 +675,7 @@ async def test_multi_provider_registry_and_credentials_are_saved_separately(
         '"auth_type":"stitch_api_key","enabled":true},'
         '{"id":"fedora","name":"Fedora workstation",'
         '"url":"http://192.168.1.55:8765/mcp","namespace":"fedora",'
-        '"auth_type":"bearer","enabled":true}]'
+        '"auth_type":"none","enabled":true}]'
     )
     secret = "google-stitch-api-key"
 
