@@ -219,6 +219,45 @@ class TestReleaseNotes:
         )
         assert web.requested == []
 
+    async def test_structured_websocket_payload_keeps_release_note_messages(
+        self,
+        hass: HomeAssistant,
+        core_client: HomeAssistantClient,
+        web: Web,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        notes = "## 1.1.0\n- Faster startup"
+        messages = [{"severity": "warning", "message": "Some notes are untranslated."}]
+        await set_up_updates(
+            hass,
+            SoftwareUpdate(
+                "update.thing",
+                features=UpdateEntityFeature.RELEASE_NOTES,
+                release_url=RELEASE_URL,
+                notes=notes,
+            ),
+        )
+        original_send = core_client.send_websocket_message
+
+        async def send_structured_response(message: dict[str, Any]) -> dict[str, Any]:
+            if message.get("type") == "update/release_notes":
+                return {
+                    "success": True,
+                    "result": {"release_notes": notes, "messages": messages},
+                }
+            return await original_send(message)
+
+        monkeypatch.setattr(core_client, "send_websocket_message", send_structured_response)
+
+        result = await manage_updates(
+            core_client, action="get", entity_ids=["update.thing"]
+        )
+
+        assert result["release_notes"] == notes
+        assert result["release_notes_source"] == "websocket"
+        assert result["release_notes_messages"] == messages
+        assert web.requested == []
+
     async def test_hint_links_the_release_when_no_changelog_file_exists(
         self, hass: HomeAssistant, core_client: HomeAssistantClient, web: Web
     ) -> None:
