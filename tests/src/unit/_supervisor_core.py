@@ -26,18 +26,35 @@ from yarl import URL
 SUPERVISOR = "127.0.0.1"
 
 
+def create_supervisor_connection(hass: HomeAssistant, host: str) -> Any:
+    """Build Core 2026.12's shared Supervisor transport."""
+    handler = cast(
+        Any, importlib.import_module("homeassistant.components.hassio.handler")
+    )
+    connection_type = handler.SupervisorConnection
+    return connection_type(
+        session=async_get_clientsession(hass),
+        base_url=URL(f"http://{host}"),
+    )
+
+
 def create_hassio(hass: HomeAssistant, host: str) -> HassIO:
     """Build Core's HassIO client on both the old and connection-based APIs."""
     session = async_get_clientsession(hass)
     if "connection" in inspect.signature(HassIO).parameters:
-        handler = cast(
-            Any, importlib.import_module("homeassistant.components.hassio.handler")
-        )
-        connection_type = handler.SupervisorConnection
-        connection = connection_type(session=session, base_url=URL(f"http://{host}"))
-        hassio_class = cast(Any, HassIO)
-        return hassio_class(connection)
+        return cast(Any, HassIO)(create_supervisor_connection(hass, host))
     return HassIO(hass.loop, session, host)
+
+
+def create_hassio_view(hass: HomeAssistant, host: str) -> Any:
+    """Build Core's Supervisor proxy view on both supported constructor APIs."""
+    http_module = cast(
+        Any, importlib.import_module("homeassistant.components.hassio.http")
+    )
+    hassio_view = http_module.HassIOView
+    if "connection" in inspect.signature(hassio_view).parameters:
+        return hassio_view(create_supervisor_connection(hass, host))
+    return hassio_view(host, async_get_clientsession(hass))
 
 
 def configure_supervisor(
