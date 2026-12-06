@@ -23,6 +23,7 @@ from pathlib import Path
 import homeassistant.components
 import pytest
 import yaml
+from homeassistant.const import __version__ as HA_VERSION
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
@@ -117,6 +118,10 @@ def test_committed_pins_are_what_the_sync_writes_for_the_dev_group_core(
     for source, target in zip(committed, synced, strict=True):
         shutil.copyfile(source, target)
     version = sync.checker.dev_group_core_version(committed[0].read_text("utf-8"))
+    if HA_VERSION != version:
+        pytest.skip(
+            f"installed Core {HA_VERSION} does not match the committed dev pin {version}"
+        )
     _serve(monkeypatch, version, _installed_manifests())
 
     assert sync.main(tmp_path) == 0
