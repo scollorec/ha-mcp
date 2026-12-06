@@ -43,6 +43,11 @@ from ._command_faults import received, taking
 from ._registry_item_snapshots import _snapshot
 
 
+@pytest.fixture(autouse=True)
+def load_core_label_registry(label_registry: lr.LabelRegistry) -> None:
+    """Load Core's label registry before tests create or attach label IDs."""
+
+
 async def _snapshot_reversing(
     backup_manager: BackupManager, domain: str, entity_id: str, *keys: str
 ) -> str:
