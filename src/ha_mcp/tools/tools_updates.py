@@ -573,8 +573,6 @@ class UpdateTools:
         if release_notes:
             result["release_notes"] = release_notes
             result["release_notes_source"] = release_notes_source
-        if release_notes_messages:
-            result["release_notes_messages"] = release_notes_messages
         else:
             release_url = attributes.get("release_url")
             if release_url:
@@ -582,6 +580,8 @@ class UpdateTools:
                     f"Release notes could not be fetched automatically. "
                     f"View them at: {release_url}"
                 )
+        if release_notes_messages:
+            result["release_notes_messages"] = release_notes_messages
 
         # Include multi-version breaking change analysis for Core updates
         if include_release_notes and result.get("category") == "core":
