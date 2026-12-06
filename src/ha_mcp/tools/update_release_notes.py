@@ -1,4 +1,4 @@
-""""Release-note retrieval and Core response compatibility helpers."""
+"""Release-note retrieval and Core response compatibility helpers."""
 
 from __future__ import annotations
 
